@@ -135,7 +135,7 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
     );
   };
   return (
-    <section className="panel player">
+    <section className="panel player" id={`p${side + 1}`}>
       {seatsOf(side).map((seat) => <Field key={seat} label={`Nama pemain ${seat + 1}`} value={s.names[seat]} onSave={(name) => m.act({ type: 'setName', seat, name })} />)}
       <div className="big-score">
         <Field label={g.counter} number value={b.scores[side]} onSave={(v) => m.act({ type: 'setScore', side, value: Number(v) })} />
@@ -238,6 +238,8 @@ export function Control() {
   const { board, format, sides, character } = table(s);
   const { spotlight } = s;
   const spotText = { show: 'terbuka di stream', back: 'tertutup', off: 'tidak ada di overlay' }[spotlight.mode];
+  // Di laptop langsung bisa mengetik; di HP keyboard akan menutupi tombol kartu.
+  const focusSearch = () => { if (matchMedia('(pointer: fine)').matches) setTimeout(() => document.querySelector<HTMLInputElement>('#kartu input[type=search]')?.focus({ preventScroll: true })); };
   const played = s.gameWins.some((n) => n > 0);
   const changeGame = (id: GameId) => {
     const run = () => m.act({ type: 'setGame', game: id });
@@ -263,13 +265,20 @@ export function Control() {
         <div className="tabs" role="group" aria-label="Permainan">
           {GAME_IDS.map((id) => <button key={id} aria-pressed={id === s.game} onClick={() => changeGame(id)}>{GAMES[id].label}</button>)}
         </div>
-        <button className="btn" onClick={m.undo} disabled={!m.canUndo}>Undo</button>
-        <span className={`conn ${m.online ? '' : 'off'}`} role="status">{m.online ? 'Tersambung' : 'Terputus, menyambung lagi…'}</span>
+        <div className="bar">
+          <nav aria-label="Lompat ke bagian">
+            {Array.from({ length: sides }, (_, side) => <a key={side} href={`#p${side + 1}`} aria-label={`P${side + 1}, ${format.team ? 'tim' : 'pemain'} ${side + 1}`}>P{side + 1}</a>)}
+            <a href="#atur" aria-label="Atur pertandingan">Atur</a>
+            <a href="#kartu" onClick={focusSearch} aria-label="Kartu spotlight">Kartu</a>
+          </nav>
+          <button className="btn" onClick={m.undo} disabled={!m.canUndo || !m.operator}>Undo</button>
+          <span className={`conn ${m.online ? '' : 'off'}`} role="status">{m.online ? 'Tersambung' : 'Terputus, menyambung lagi…'}</span>
+        </div>
       </header>
       <fieldset disabled={!m.operator}>
         <div className="grid">
           {Array.from({ length: sides }, (_, side) => <PlayerPanel key={side} m={m} s={s} side={side} pick={setPicking} />)}
-          <section className="panel match">
+          <section className="panel match" id="atur">
             <h2>Pertandingan</h2>
             <label className="field"><span>Format</span>
               <select value={format.id} onChange={(e) => changeFormat(e.target.value)}>
@@ -299,7 +308,7 @@ export function Control() {
             {logoError && <p className="error" role="alert">{logoError}</p>}
           </section>
         </div>
-        <section className="panel">
+        <section className="panel" id="kartu">
           <div className="spot-head">
             <h2>Spotlight kartu</h2>
             <span>{spotlight.card ? `${spotlight.card.name}: ${spotText}` : `Kartu ${spotText}. Klik kartu untuk membukanya di stream.`}</span>

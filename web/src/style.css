@@ -76,7 +76,19 @@ a { color: var(--accent); }
 input:not([type='file']), select { min-height: 44px; width: 100%; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background-color: var(--ink); }
 select { -webkit-appearance: none; appearance: none; padding-right: 36px; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23aab2be' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center / 12px; }
 .control { max-width: 1500px; margin: auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-.control header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.control header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: -16px -16px 0; padding: 8px 16px; background: var(--ink); }
+/* Undo dan lompatan ke tiap bagian selalu terlihat, juga saat halaman digulir. */
+[data-page='control'] { scroll-padding-top: 76px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.bar nav { display: flex; }
+.bar nav a { min-width: 44px; min-height: 44px; padding: 0 10px; display: grid; place-items: center; border-radius: 6px; color: var(--paper); font-weight: 600; text-decoration: none; }
+@media (hover: hover) { .bar nav a:hover { background: var(--ink-3); } }
+@media (max-width: 1099px) {
+  /* Tab permainan ikut tergulir; hanya bar yang menempel. */
+  .control header { display: contents; }
+  .bar { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: 6px 16px; background: var(--ink); border-bottom: 1px solid var(--line); }
+  .bar nav { margin-right: auto; }
+}
 .control fieldset { border: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
 .tabs button { min-height: 44px; padding: 6px 16px; border: 0; border-bottom: 3px solid transparent; background: none; font: 600 1.25rem var(--cond); color: var(--dim); }
@@ -141,6 +153,12 @@ dialog.confirm .row { margin-top: 20px; }
 @media (max-width: 560px) {
   .tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .tabs button { padding: 6px 4px; }
+  .bar { gap: 0; padding: 4px 6px; }
+  .bar nav { flex: 1 1 0; }
+  .bar nav a { flex: 1 1 auto; padding: 0 2px; font-size: 15px; }
+  .bar .btn { min-width: 44px; padding: 8px; font-size: 15px; }
+  .bar .conn:not(.off) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bar .conn.off { flex: 1 0 100%; padding: 4px 8px; text-align: center; }
   .colors { gap: 4px; }
   .colors button:not(.clear) { flex: 1 1 0; justify-content: center; min-width: 40px; max-width: 48px; padding: 4px; }
   .colors span { display: none; }
