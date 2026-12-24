@@ -128,7 +128,12 @@ try {
     step('jaringan membisu terdeteksi lalu pulih');
   }
 
+  // Budi sudah punya satu game win, jadi ganti permainan harus ditanyakan dulu.
   await op.getByRole('button', { name: 'Flesh and Blood' }).click();
+  await op.getByRole('button', { name: 'Batal' }).click();
+  assert.equal(await op.locator('.control').getAttribute('data-game'), 'riftbound');
+  await op.getByRole('button', { name: 'Flesh and Blood' }).click();
+  await op.getByRole('button', { name: 'Ganti permainan' }).click();
   await phoneA.getByText('Meja sedang memainkan Flesh and Blood').waitFor();
   await phoneA.getByRole('link', { name: 'Buka skor Flesh and Blood' }).tap();
   const minus = phoneA.getByRole('button', { name: 'Kurangi 1, Budi' });

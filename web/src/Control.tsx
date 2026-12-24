@@ -153,6 +153,28 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
   );
 }
 
+interface Ask { title: string; text: string; yes: string; run: () => void }
+
+/** Hanya untuk tindakan yang menghapus data pertandingan; sisanya cukup dengan Undo. */
+function Confirm({ ask, enabled, onClose }: { ask: Ask | null; enabled: boolean; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { if (ask) ref.current?.showModal(); else ref.current?.close(); }, [ask]);
+  return (
+    <dialog ref={ref} className="confirm" onClose={onClose} aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      {ask && (
+        <>
+          <h2 id="confirm-title">{ask.title}</h2>
+          <p id="confirm-text">{ask.text}</p>
+          <div className="row">
+            <button className="btn" onClick={onClose}>Batal</button>
+            <button className="btn primary" disabled={!enabled} onClick={() => { ask.run(); onClose(); }}>{ask.yes}</button>
+          </div>
+        </>
+      )}
+    </dialog>
+  );
+}
+
 function Login({ m }: { m: Match }) {
   const [pin, setPin] = useState('');
   return (
@@ -203,6 +225,7 @@ export function Control() {
   const m = useMatch();
   const s = m.state;
   const [picking, setPicking] = useState<Pick | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
   const [logoError, setLogoError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (picking) dialog.current?.showModal(); else dialog.current?.close(); }, [picking]);
@@ -215,6 +238,21 @@ export function Control() {
   const { board, format, sides, character } = table(s);
   const { spotlight } = s;
   const spotText = { show: 'terbuka di stream', back: 'tertutup', off: 'tidak ada di overlay' }[spotlight.mode];
+  const played = s.gameWins.some((n) => n > 0);
+  const changeGame = (id: GameId) => {
+    const run = () => m.act({ type: 'setGame', game: id });
+    if (id === s.game || !played) return run();
+    setAsk({ title: `Ganti ke ${GAMES[id].label}?`, text: 'Game wins kembali ke 0 dan HP pemain pindah ke permainan ini.', yes: 'Ganti permainan', run });
+  };
+  const changeFormat = (id: string) => {
+    const run = () => m.act({ type: 'setFormat', format: id });
+    if (!played && board.scores.slice(0, sides).every((n) => n === board.start)) return run();
+    setAsk({ title: 'Ganti format?', text: `${g.counter} kembali ke awal dan game wins kembali ke 0.`, yes: 'Ganti format', run });
+  };
+  const newMatch = () => setAsk({
+    title: 'Mulai pertandingan baru?', text: `Nama pemain, ${g.counter.toLowerCase()}, kartu, game wins, dan round wins dikosongkan. Format, event, dan logo tetap.`,
+    yes: 'Mulai baru', run: () => m.act({ type: 'newMatch' }),
+  });
   const sendLogo = async (f?: File) => {
     if (!f) return;
     try { await upload({ kind: 'logo' }, f); setLogoError(''); } catch (err) { setLogoError((err as Error).message); }
@@ -223,7 +261,7 @@ export function Control() {
     <main className="control" data-game={s.game}>
       <header>
         <div className="tabs" role="group" aria-label="Permainan">
-          {GAME_IDS.map((id) => <button key={id} aria-pressed={id === s.game} onClick={() => m.act({ type: 'setGame', game: id })}>{GAMES[id].label}</button>)}
+          {GAME_IDS.map((id) => <button key={id} aria-pressed={id === s.game} onClick={() => changeGame(id)}>{GAMES[id].label}</button>)}
         </div>
         <button className="btn" onClick={m.undo} disabled={!m.canUndo}>Undo</button>
         <span className={`conn ${m.online ? '' : 'off'}`} role="status">{m.online ? 'Tersambung' : 'Terputus, menyambung lagi…'}</span>
@@ -234,7 +272,7 @@ export function Control() {
           <section className="panel match">
             <h2>Pertandingan</h2>
             <label className="field"><span>Format</span>
-              <select value={format.id} onChange={(e) => m.act({ type: 'setFormat', format: e.target.value })}>
+              <select value={format.id} onChange={(e) => changeFormat(e.target.value)}>
                 {FORMATS[s.game].map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
               </select>
             </label>
@@ -252,7 +290,7 @@ export function Control() {
             <div className="row">
               <button className="btn" onClick={() => m.act({ type: 'resetScores' })}>Reset {g.counter.toLowerCase()}</button>
               {sides === 2 && <button className="btn" onClick={() => m.act({ type: 'swapSides' })}>Tukar sisi</button>}
-              <button className="btn" onClick={() => m.act({ type: 'newMatch' })}>Pertandingan baru</button>
+              <button className="btn" onClick={newMatch}>Pertandingan baru</button>
             </div>
             <label className="field"><span>Logo toko</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const input = e.target; void sendLogo(input.files?.[0]).then(() => { input.value = ''; }); }} /></label>
             {s.logo && <img className="logo-now" src={s.logo} alt="Logo yang sedang dipakai" />}
@@ -278,6 +316,7 @@ export function Control() {
         <p>TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
         <p>Proyek penggemar tidak resmi. Kartu dan artwork adalah milik Riot Games, Legend Story Studios, Wizards of the Coast, dan Takara Tomy.</p>
       </footer>
+      <Confirm ask={ask} enabled={m.operator} onClose={() => setAsk(null)} />
       <dialog ref={dialog} onClose={() => setPicking(null)} aria-label="Pilih kartu">
         {picking && (
           <>

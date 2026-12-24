@@ -135,6 +135,9 @@ summary { cursor: pointer; padding: 11px 0; color: var(--dim); }
 dialog { width: min(1000px, calc(100vw - 32px)); max-height: 90vh; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); color: var(--paper); }
 dialog .spot-head { position: sticky; top: -20px; z-index: 1; flex-wrap: nowrap; margin: -20px -20px 0; padding: 14px 20px; background: var(--ink-2); }
 dialog .cards { max-height: none; }
+dialog.confirm { width: min(440px, calc(100vw - 32px)); }
+dialog.confirm h2 { margin-bottom: 8px; }
+dialog.confirm .row { margin-top: 20px; }
 @media (max-width: 560px) {
   .tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .tabs button { padding: 6px 4px; }
