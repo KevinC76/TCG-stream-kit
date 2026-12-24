@@ -124,3 +124,11 @@ test('filter warna: gabungan, dan pilihan yang berdiri sendiri', () => {
   assert.deepEqual(toggleColor('fab', ['red'], 'blue'), ['blue']);
   assert.deepEqual(toggleColor('fab', ['blue'], 'blue'), []);
 });
+
+test('logo: ditambah, tidak ganda, dihapus, dan logo versi lama tetap ada', () => {
+  const s = run({ type: 'addLogo', url: '/img/uploads/a.png' }, { type: 'addLogo', url: '/img/uploads/b.png' }, { type: 'addLogo', url: '/img/uploads/a.png' }, { type: 'addLogo', url: 'https://luar.test/x.png' });
+  assert.deepEqual(s.logos, ['/img/uploads/a.png', '/img/uploads/b.png']);
+  assert.deepEqual(reduce(s, { type: 'removeLogo', url: '/img/uploads/a.png' }).logos, ['/img/uploads/b.png']);
+  assert.deepEqual(restore({ game: 'fab', logo: '/img/uploads/lama.png' }).logos, ['/img/uploads/lama.png']);
+  assert.deepEqual(restore({ game: 'fab', logo: null }).logos, []);
+});

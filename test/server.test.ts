@@ -166,16 +166,14 @@ test('upload bersamaan dari dua laptop: semua tersimpan, tidak ada yang bentrok'
   other.close();
 });
 
-test('dua logo bersamaan: semua layar sepakat pada satu logo yang bisa dibuka', async (t) => {
+test('logo dari dua laptop bersamaan: semua masuk, maksimal enam', async (t) => {
   const { host } = await start(t);
   const [a, b] = await Promise.all([client(host), client(host)]);
-  const urls = await Promise.all([1, 2].map(async () => (await (await send(host, { kind: 'logo' })).json()).url));
-  assert.notEqual(urls[0], urls[1]);
-  const last = async (c: typeof a) => { await c.until((m) => m.state?.logo); return (await c.until((m) => m.state?.logo)).state.logo; };
-  const [la, lb] = [await last(a), await last(b)];
-  assert.equal(la, lb);
-  assert.ok(urls.includes(la));
-  assert.equal((await fetch(`http://${host}${la}`)).status, 200);
+  const all = await Promise.all(Array.from({ length: 8 }, () => send(host, { kind: 'logo' })));
+  assert.deepEqual(all.map((r) => r.status).sort(), [200, 200, 200, 200, 200, 200, 400, 400]);
+  const [la, lb] = await Promise.all([a, b].map(async (c) => (await c.until((m) => m.state?.logos.length === 6)).state.logos));
+  assert.deepEqual(la, lb);
+  for (const url of la) assert.equal((await fetch(`http://${host}${url}`)).status, 200);
   a.close(); b.close();
 });
 

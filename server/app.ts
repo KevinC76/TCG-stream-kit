@@ -8,7 +8,7 @@ import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import multipart from '@fastify/multipart';
 import type { WebSocket } from 'ws';
-import { isGame, type ClientMessage, type ServerMessage } from '../shared/game.ts';
+import { MAX_LOGOS, isGame, type ClientMessage, type ServerMessage } from '../shared/game.ts';
 import { Store } from './store.ts';
 import { Cards, type CardKind } from './cards.ts';
 
@@ -119,8 +119,12 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     try {
       if (field('kind') === 'logo') {
         // Logo langsung dipasang di sini, jadi tidak bergantung pada pesan kedua dari browser.
+        const full = () => new Error(`Maksimal ${MAX_LOGOS} logo. Hapus salah satu dulu.`);
+        if (store.state.logos.length >= MAX_LOGOS) throw full();
         const url = await cards.addLogo(bytes);
-        store.dispatch({ type: 'setLogo', url });
+        store.dispatch({ type: 'addLogo', url });
+        // Upload lain bisa mengisi tempat terakhir selagi file ini disimpan.
+        if (!store.state.logos.includes(url)) throw full();
         return { url };
       }
       const game = field('game');

@@ -16,6 +16,7 @@ export const isGame = (v: unknown): v is GameId => typeof v === 'string' && Obje
 export const MAX_SEATS = 4;
 /** Setiap pemain Riftbound membawa tiga battlefield. */
 export const FIELDS = 3;
+export const MAX_LOGOS = 6;
 export interface CardRef { id: string; name: string; image: string | null; cutout?: string | null; credit?: string }
 
 /**
@@ -49,7 +50,8 @@ export interface MatchState {
   roundWins: number[];
   boards: Record<GameId, Board>;
   spotlight: { card: CardRef | null; mode: SpotMode };
-  logo: string | null;
+  /** Logo toko dan sponsor, tampil di bawah kartu. */
+  logos: string[];
 }
 
 export type Action =
@@ -73,7 +75,8 @@ export type Action =
   | { type: 'swapSides' }
   | { type: 'spotlight'; card: CardRef | null }
   | { type: 'spotlightMode'; mode: SpotMode }
-  | { type: 'setLogo'; url: string | null };
+  | { type: 'addLogo'; url: string }
+  | { type: 'removeLogo'; url: string };
 
 const MAX_SCORE = 999;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -102,7 +105,7 @@ export function initialState(): MatchState {
     roundWins: fill(0),
     boards: Object.fromEntries(GAME_IDS.map((g) => [g, newBoard(FORMATS[g][0])])) as Record<GameId, Board>,
     spotlight: closed(),
-    logo: null,
+    logos: [],
   };
 }
 
@@ -145,7 +148,9 @@ export function restore(saved: any): MatchState {
   return {
     ...base,
     game: saved.game,
-    eventName: text(saved.eventName, 60) ?? '', roundLabel: text(saved.roundLabel, 60) ?? base.roundLabel, logo: localUrl(saved.logo),
+    eventName: text(saved.eventName, 60) ?? '', roundLabel: text(saved.roundLabel, 60) ?? base.roundLabel,
+    // Versi lama hanya menyimpan satu logo.
+    logos: (Array.isArray(saved.logos) ? saved.logos : [saved.logo]).map(localUrl).filter((u: string | null): u is string => u !== null).slice(0, MAX_LOGOS),
     names: pad(saved.names, base.names), gameWins: pad(saved.gameWins, base.gameWins), roundWins: pad(saved.roundWins, base.roundWins),
     boards,
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: ['show', 'back', 'off'].includes(mode) ? mode : 'back' },
@@ -262,8 +267,12 @@ export function reduce(s: MatchState, a: Action): MatchState {
     case 'spotlightMode':
       if (!['show', 'back', 'off'].includes(a.mode) || (a.mode === 'show' && !s.spotlight.card)) return s;
       return { ...s, spotlight: { ...s.spotlight, mode: a.mode } };
-    case 'setLogo':
-      return { ...s, logo: localUrl(a.url) };
+    case 'addLogo': {
+      const url = localUrl(a.url);
+      return !url || s.logos.includes(url) || s.logos.length >= MAX_LOGOS ? s : { ...s, logos: [...s.logos, url] };
+    }
+    case 'removeLogo':
+      return s.logos.includes(a.url) ? { ...s, logos: s.logos.filter((u) => u !== a.url) } : s;
     default:
       return s;
   }

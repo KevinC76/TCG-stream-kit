@@ -132,6 +132,11 @@ function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotligh
   );
 }
 
+/** Ukuran tiap logo mengikuti jumlahnya, dan gambarnya tidak pernah terpotong. */
+const Logos = ({ urls }: { urls: string[] }) => urls.length === 0 ? null : (
+  <div className={`ov-logos l${urls.length}`}>{urls.map((url) => <div key={url}><Picture src={url} /></div>)}</div>
+);
+
 export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) {
   const { state, library } = useMatch();
   const stage = useStage();
@@ -143,10 +148,9 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
     <Library.Provider value={library}>
     <div className={`ov show-${show} ${duel ? 'duel' : 'multi'}`} data-game={state.game} style={stage}>
       {show !== 'spotlight' && (
-        <>
+        <main className="ov-main">
           {Array.from({ length: sides }, (_, i) => <Player key={`${state.game}-${format.id}-${i}`} state={state} side={i} />)}
           <section className="ov-mid">
-            {state.logo && <img src={state.logo} alt="" />}
             <p>{state.eventName || g.label}</p>
             {duel ? (
               <>
@@ -156,9 +160,12 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
             ) : <div className="ov-label">{state.roundLabel}</div>}
             <small>{format.label.replace(/ \(.*\)$/, '')}{state.game === 'riftbound' ? ` · ${board.target} poin` : ''}</small>
           </section>
-        </>
+        </main>
       )}
-      {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
+      <aside className="ov-side">
+        {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
+        {show !== 'spotlight' && <Logos urls={state.logos} />}
+      </aside>
     </div>
     </Library.Provider>
   );

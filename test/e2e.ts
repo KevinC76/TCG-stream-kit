@@ -214,10 +214,9 @@ try {
   await op.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Dari laptop 2'));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const logo = { name: 'logo.png', mimeType: 'image/png', buffer: png };
-  await Promise.all([op.getByLabel('Logo toko').setInputFiles(logo), op2.getByLabel('Logo toko').setInputFiles(logo)]);
-  await Promise.all([op, op2].map((p) => p.locator('.logo-now').waitFor()));
-  await op.waitForTimeout(400);
-  const logos = await Promise.all([op, op2, overlay].map((p) => p.locator('.logo-now, .ov-mid > img').getAttribute('src')));
+  await Promise.all([op.getByLabel(/^Logo toko/).setInputFiles(logo), op2.getByLabel(/^Logo toko/).setInputFiles(logo)]);
+  await Promise.all([op, op2, overlay].map((p) => p.locator('.logos li, .ov-logos > div').nth(1).waitFor()));
+  const logos = await Promise.all([op, op2, overlay].map((p) => p.locator('.logos li img, .ov-logos img').evaluateAll((l) => l.map((i) => i.getAttribute('src')).join())));
   assert.equal(new Set(logos).size, 1);
   await op2.locator('.panel > .gallery').getByRole('searchbox').fill('Kartu Laptop');
   await op.getByText('Upload gambar sendiri').click();
@@ -230,9 +229,9 @@ try {
   // Jendela yang bukan 16:9 tidak boleh menyisakan ruang kosong di kanan.
   await overlay.setViewportSize({ width: 1700, height: 700 });
   await overlay.waitForTimeout(200);
-  const gap = await overlay.evaluate(() => innerWidth - Math.max(...[...document.querySelectorAll('.ov-plate')].map((e) => e.getBoundingClientRect().right)));
-  assert.ok(Math.abs(gap) < 1, `sisa ruang kanan ${gap}px`);
-  step('overlay mengisi jendela yang bukan 16:9');
+  const gap = await overlay.evaluate(() => innerWidth * 0.75 - Math.max(...[...document.querySelectorAll('.ov-plate')].map((e) => e.getBoundingClientRect().right)));
+  assert.ok(Math.abs(gap) < 1, `papan pemain meleset ${gap}px dari 3/4 layar`);
+  step('papan pemain tepat 3/4 lebar, juga di jendela yang bukan 16:9');
   assert.deepEqual(errors, []);
   step('tanpa error JavaScript');
 } finally {

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FORMATS } from '../../shared/formats.ts';
-import { GAMES, GAME_IDS, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { GAMES, GAME_IDS, MAX_LOGOS, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
 import { ColorFilter } from './ColorFilter.tsx';
 import { Credit } from './Credit.tsx';
+import { fitLogo } from './logo.ts';
 import { upload, useMatch } from './useMatch.ts';
 
 type Match = ReturnType<typeof useMatch>;
@@ -215,9 +216,9 @@ export function Control() {
   const { board, format, sides, character } = table(s);
   const { spotlight } = s;
   const spotText = { show: 'terbuka di stream', back: 'tertutup', off: 'tidak ada di overlay' }[spotlight.mode];
-  const sendLogo = async (f?: File) => {
-    if (!f) return;
-    try { await upload({ kind: 'logo' }, f); setLogoError(''); } catch (err) { setLogoError((err as Error).message); }
+  const sendLogos = async (files: File[]) => {
+    setLogoError('');
+    try { for (const f of files) await upload({ kind: 'logo' }, await fitLogo(f)); } catch (err) { setLogoError((err as Error).message); }
   };
   return (
     <main className="control" data-game={s.game}>
@@ -254,9 +255,14 @@ export function Control() {
               {sides === 2 && <button className="btn" onClick={() => m.act({ type: 'swapSides' })}>Tukar sisi</button>}
               <button className="btn" onClick={() => m.act({ type: 'newMatch' })}>Pertandingan baru</button>
             </div>
-            <label className="field"><span>Logo toko</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => { const input = e.target; void sendLogo(input.files?.[0]).then(() => { input.value = ''; }); }} /></label>
-            {s.logo && <img className="logo-now" src={s.logo} alt="Logo yang sedang dipakai" />}
-            {s.logo && <button className="link" onClick={() => m.act({ type: 'setLogo', url: null })}>Hapus logo</button>}
+            <div className="logos">
+              <label className="field"><span>Logo toko dan sponsor ({s.logos.length}/{MAX_LOGOS})</span>
+                <input type="file" multiple disabled={s.logos.length >= MAX_LOGOS} accept="image/png,image/jpeg,image/webp" onChange={(e) => { const input = e.target; void sendLogos([...(input.files ?? [])]).then(() => { input.value = ''; }); }} />
+              </label>
+              {s.logos.length > 0 && (
+                <ul>{s.logos.map((url, i) => <li key={url}><img src={url} alt={`Logo ${i + 1}`} /><button className="link" aria-label={`Hapus logo ${i + 1}`} onClick={() => m.act({ type: 'removeLogo', url })}>Hapus</button></li>)}</ul>
+              )}
+            </div>
             <BackUpload key={s.game} game={s.game} />
             {logoError && <p className="error" role="alert">{logoError}</p>}
           </section>

@@ -46,6 +46,8 @@ Pakai dua Browser source, bukan `/overlay`:
 
 ## Saat pertandingan
 
+- Papan pemain memakai 3/4 lebar layar. Seperempat di kanan transparan untuk kartu dan logo di bawahnya, jadi susun kamera meja di 3/4 kiri (1440 piksel dari 1920).
+- Upload sampai 6 logo sekaligus di bagian Pertandingan. Tepi kosong dipotong dan ukurannya disesuaikan otomatis.
 - Saat mencari kartu spotlight, klik logo warna untuk menyaring: domain, pitch, mana, atau civilization. Dua warna berarti kartu yang punya keduanya. Filter bisa dipakai tanpa mengetik nama.
 - `/control` boleh dibuka di beberapa laptop sekaligus. Perubahan dan upload dari satu laptop langsung muncul di laptop lain.
 - **Format** dipilih di bagian Pertandingan. Mengganti format mengembalikan skor dan game wins ke awal.
