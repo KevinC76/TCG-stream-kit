@@ -1,6 +1,7 @@
-/** Uji browser: operator, dua HP, dan overlay. Butuh Google Chrome, `npm run build`, dan data kartu. */
+/** Uji browser: operator, dua HP, dan overlay. Butuh Google Chrome.
+ * Memakai kartu contoh; `E2E_REAL=1` memakai data kartu asli di folder data. */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
@@ -10,7 +11,20 @@ const root = join(import.meta.dirname, '..');
 const shots = process.env.SHOTS ?? join(tmpdir(), 'overlay-shots');
 mkdirSync(shots, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), 'overlay-e2e-'));
-for (const d of ['cards', 'cache', 'legends']) symlinkSync(join(root, 'data', d), join(data, d), 'junction');
+if (process.env.E2E_REAL) for (const d of ['cards', 'cache', 'legends']) symlinkSync(join(root, 'data', d), join(data, d), 'junction');
+else {
+  const fixtures = {
+    riftbound: { character: ['Miss Fortune - Bounty Hunter', 'Nasus - Curator of the Sands'], battlefield: ['Altar of Blood', "Aspirant's Climb"], card: ['Abandon', 'Bewitching Spirit'] },
+    fab: { character: ['Bravo', 'Arakni'] },
+    mtg: { card: ['Sol Ring'] },
+  };
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  mkdirSync(join(data, 'uploads'));
+  writeFileSync(join(data, 'uploads', 'kartu.png'), png);
+  const uploads = Object.entries(fixtures).flatMap(([game, kinds]) => Object.entries(kinds).flatMap(([kind, names]) =>
+    names.map((name) => ({ id: `upload-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, game, kind, name, file: 'kartu.png', version: 1 }))));
+  writeFileSync(join(data, 'uploads', 'index.json'), JSON.stringify(uploads));
+}
 const base = 'http://localhost:3199';
 
 let server!: ChildProcess;
