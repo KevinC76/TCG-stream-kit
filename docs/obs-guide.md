@@ -1,0 +1,80 @@
+# Connecting the overlay to OBS
+
+## 1. Start the server
+
+On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).command**. Keep the window open during the stream. Note the PIN and the addresses it shows.
+
+## 2. Add the overlay in OBS
+
+1. Select the scene with the table camera.
+2. In the **Sources** panel, click **+**, choose **Browser**, name it `Overlay`, then click **OK**.
+3. Fill in:
+   - **URL**: `http://localhost:3000/overlay`
+   - **Width**: `1920`
+   - **Height**: `1080`
+   - **Use custom frame rate**: checked, set to `30` (lighter)
+   - **Custom CSS**: keep the OBS default
+   - **Shutdown source when not visible**: unchecked
+   - **Refresh browser when scene becomes active**: unchecked
+4. Click **OK**, then drag `Overlay` above the camera source.
+5. Right-click `Overlay` > **Transform** > **Fit to screen**.
+
+The overlay background is already transparent, so no chroma key is needed.
+
+If OBS runs on another computer, replace `localhost` with the server laptop's IP, for example `http://192.168.1.10:3000/overlay`.
+
+### Placing the card spotlight yourself
+
+Use two Browser sources instead of `/overlay`:
+
+- `http://localhost:3000/overlay/scoreboard`
+- `http://localhost:3000/overlay/spotlight` (card in the centre, free to move and resize)
+
+## 3. Connect the phones
+
+1. Connect the phone to the same Wi-Fi as the laptop.
+2. Open the address from the terminal or from **Addresses** on the operator page, for example `http://192.168.1.10:3000/score/fab`.
+
+`localhost` only works on the server laptop. On phones, always use the laptop's IP.
+
+## 4. Check before going live
+
+1. Open `http://localhost:3000/control`, enter the PIN and choose the game.
+2. Tap + on the phone. The number in OBS must change right away.
+3. Click a card in Card spotlight, check that it appears in OBS, then click **Turn face down**.
+4. Click **New match** to start clean.
+
+## During a match
+
+- The player bars use 3/4 of the screen width. The right quarter is transparent, for the card with the logos below it, so frame the table camera in the left 3/4 (1440 of 1920 pixels).
+- Upload up to 6 logos at once in the Match section. Empty edges are trimmed and the size is adjusted automatically.
+- When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana or civilization. Two colours mean cards that have both. Filters work without typing a name.
+- `/control` can be open on several laptops at once. Changes and uploads from one appear on the others right away.
+- Choose the **Format** in the Match section. Changing it resets the score and game wins.
+- To change a player's legend, hero, commander, partner or key card, click **Choose** or **Change** in that player's panel.
+- In Flesh and Blood and Magic, hold + or − on the phone to change the score by 5.
+- Cards that are not being shown appear face down. Use **Remove from overlay** if the card is in the way.
+- **Win game** adds a game win and resets the score. Change the main card or battlefields afterwards if needed.
+- **Win round** adds a round win and clears game wins.
+- You can also type game wins and round wins directly, or change them with − and +.
+- Wrong click in `/control`: click **Undo**. It only reverts operator actions; taps from the players' phones still count.
+- Wrong tap on a phone: the player taps the opposite button, or the operator types the correct score in `/control`.
+
+## Troubleshooting
+
+**The overlay is empty in OBS.** OBS was probably opened before the server started. Right-click `Overlay` > **Properties** > **Refresh cache of current page**.
+
+**The phone cannot open the address.**
+- Check that the phone and laptop are on the same Wi-Fi, and that it is not guest Wi-Fi. Guest networks often block connections between devices (*client isolation*).
+- Windows: when the firewall asks about Node.js, allow **Private** networks. If you missed it, open **Windows Security** > **Firewall & network protection** > **Allow an app through firewall**.
+- macOS: **System Settings** > **Network** > **Firewall**, then allow incoming connections for `node`.
+
+**The address changes every day.** Give the server laptop a fixed IP in the router (DHCP reservation).
+
+**The phone shows "Connection lost".** The buttons stay locked until it reconnects, and the score stays visible in OBS. Taps made while disconnected are not sent later.
+
+**Port 3000 is in use.** In a terminal, run `PORT=3001 npm start` (macOS) or `$env:PORT=3001; npm start` (Windows PowerShell), then update the URLs in OBS and on the phones.
+
+**Windows shows "Windows protected your PC".** Windows warns about `.bat` files from the internet. Click **More info** > **Run anyway** if you downloaded it from the official repo.
+
+**macOS refuses to open the `.command` file.** Right-click the file > **Open**, or allow it in **System Settings** > **Privacy & Security**.

@@ -28,11 +28,11 @@ jobs:
         shell: pwsh
         env: { NO_OPEN: '1' }
         run: |
-          Start-Process -FilePath '.\Mulai (Windows).bat' -NoNewWindow
+          Start-Process -FilePath '.\Start (Windows).bat' -NoNewWindow
           curl.exe -sSf -o NUL -w "%{http_code}" --retry 40 --retry-delay 3 --retry-all-errors http://localhost:3000/control
       - name: Launcher (macOS)
         if: runner.os == 'macOS'
         env: { NO_OPEN: '1' }
         run: |
-          './Mulai (Mac).command' &
+          './Start (Mac).command' &
           curl -sSf -o /dev/null -w "%{http_code}" --retry 40 --retry-delay 3 --retry-all-errors http://localhost:3000/control

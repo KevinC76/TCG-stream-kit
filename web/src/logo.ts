@@ -1,13 +1,13 @@
 const MAX = 840;
 
-/** Memotong tepi transparan dan mengecilkan logo, supaya semua logo tampil sebesar mungkin di overlay. */
+/** Trims transparent edges and shrinks the logo, so every logo shows as large as possible on the overlay. */
 export async function fitLogo(file: File): Promise<File> {
   try {
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.src = url;
     await img.decode().finally(() => URL.revokeObjectURL(url));
-    // Cukup diperiksa pada ukuran kerja; foto besar tidak perlu dibaca piksel demi piksel.
+    // Checking at working size is enough; large photos need not be read pixel by pixel.
     const scale = Math.min(1, (MAX * 2) / Math.max(img.naturalWidth, img.naturalHeight));
     const w = Math.max(1, Math.round(img.naturalWidth * scale));
     const h = Math.max(1, Math.round(img.naturalHeight * scale));
@@ -27,12 +27,12 @@ export async function fitLogo(file: File): Promise<File> {
     const blob = await new Promise<Blob | null>((done) => out.canvas.toBlob(done, 'image/png'));
     return blob ? new File([blob], 'logo.png', { type: 'image/png' }) : file;
   } catch {
-    return file; // server tetap memeriksa isinya
+    return file; // the server still checks the content
   }
 }
 
 function canvas(width: number, height: number) {
   const ctx = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
-  if (!ctx) throw new Error('canvas tidak tersedia');
+  if (!ctx) throw new Error('canvas is not available');
   return ctx;
 }

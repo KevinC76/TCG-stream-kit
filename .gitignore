@@ -3,4 +3,4 @@ dist/
 data/
 .venv/
 .DS_Store
-node_modules.lama/
+node_modules.old/

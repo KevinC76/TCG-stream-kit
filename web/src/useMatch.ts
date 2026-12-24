@@ -4,7 +4,7 @@ import type { Action, ClientMessage, MatchState, ServerMessage } from '../../sha
 const PIN_KEY = 'overlay-pin';
 const SILENCE_MS = 10_000;
 
-/** Koneksi ke server. Tersambung ulang sendiri dan selalu mengambil state terbaru. */
+/** Connection to the server. Reconnects by itself and always takes the latest state. */
 export function useMatch() {
   const [state, setState] = useState<MatchState | null>(null);
   const [canUndo, setCanUndo] = useState(false);
@@ -38,7 +38,7 @@ export function useMatch() {
         ws.close();
         timer = setTimeout(connect, Math.min(4000, 400 * 2 ** retry++));
       };
-      // Wi-Fi yang putus sering tidak memicu event close, jadi keheningan dianggap putus.
+      // Lost Wi-Fi often fires no close event, so silence counts as a disconnect.
       drop = end;
       const feed = () => { heard = Date.now(); clearTimeout(watchdog); watchdog = setTimeout(end, SILENCE_MS); };
       feed();
@@ -68,7 +68,7 @@ export function useMatch() {
       };
     };
     connect();
-    // Laptop yang baru bangun atau tab yang baru dibuka lagi tidak menunggu; langsung cek dan sambung ulang.
+    // A laptop that just woke up or a reopened tab does not wait; it checks and reconnects at once.
     const wake = () => {
       if (document.visibilityState !== 'visible') return;
       if (Date.now() - heard > 6000) { retry = 0; drop(); }
@@ -85,7 +85,7 @@ export function useMatch() {
   }, []);
 
   const send = useCallback((m: ClientMessage) => {
-    // Ketukan saat offline sengaja dibuang supaya tidak terkirim terlambat.
+    // Taps made while offline are dropped on purpose so they never arrive late.
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(m));
   }, []);
   const act = useCallback((action: Action) => send({ type: 'action', action }), [send]);
@@ -98,9 +98,9 @@ export function useMatch() {
 export async function upload(fields: Record<string, string>, file: File) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.append(k, v);
-  body.append('file', file); // harus terakhir: server membaca field sebelum file
+  body.append('file', file); // must come last: the server reads the fields before the file
   const res = await fetch('/api/upload', { method: 'POST', body, headers: { 'x-pin': sessionStorage.getItem(PIN_KEY) ?? '' } });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(res.status === 413 ? 'File terlalu besar (maksimal 12 MB).' : data.error ?? 'Upload gagal.');
+  if (!res.ok) throw new Error(res.status === 413 ? 'File is too large (12 MB maximum).' : data.error ?? 'Upload failed.');
   return data;
 }

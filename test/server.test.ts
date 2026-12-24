@@ -29,7 +29,7 @@ async function client(host: string) {
     for (;;) {
       const i = inbox.findIndex(match);
       if (i >= 0) return inbox.splice(0, i + 1).at(-1);
-      if (Date.now() > deadline) throw new Error('pesan tidak datang');
+      if (Date.now() > deadline) throw new Error('message did not arrive');
       await Promise.race([new Promise<void>((r) => waiting.push(r)), new Promise((r) => setTimeout(r, 200))]);
     }
   };
@@ -39,7 +39,7 @@ async function client(host: string) {
 }
 const score = (delta: number, side = 0) => ({ type: 'action', action: { type: 'score', game: 'riftbound', side, delta } });
 
-test('dua HP dan overlay menerima skor yang sama', async (t) => {
+test('two phones and the overlay get the same score', async (t) => {
   const { host } = await start(t);
   const [a, b, overlay] = await Promise.all([client(host), client(host), client(host)]);
   a.send(score(2));
@@ -50,7 +50,7 @@ test('dua HP dan overlay menerima skor yang sama', async (t) => {
   [a, b, overlay].forEach((c) => c.close());
 });
 
-test('ketukan bersamaan tidak ada yang hilang', async (t) => {
+test('no simultaneous tap is lost', async (t) => {
   const { host } = await start(t);
   const [a, b] = await Promise.all([client(host), client(host)]);
   for (let i = 0; i < 25; i++) { a.send(score(1)); b.send(score(1)); }
@@ -58,7 +58,7 @@ test('ketukan bersamaan tidak ada yang hilang', async (t) => {
   a.close(); b.close();
 });
 
-test('aksi operator butuh PIN, dan undo bekerja', async (t) => {
+test('operator actions need the PIN, and undo works', async (t) => {
   const { host } = await start(t);
   const c = await client(host);
   const rename = { type: 'action', action: { type: 'setName', seat: 0, name: 'Budi' } };
@@ -71,21 +71,21 @@ test('aksi operator butuh PIN, dan undo bekerja', async (t) => {
   c.send(rename);
   await c.until((m) => m.state?.names[0] === 'Budi');
   c.send({ type: 'undo' });
-  await c.until((m) => m.state?.names[0] === 'Pemain 1');
+  await c.until((m) => m.state?.names[0] === 'Player 1');
   c.close();
 });
 
-test('tebakan PIN dikunci setelah delapan kali', async (t) => {
+test('PIN guesses are locked after eight tries', async (t) => {
   const { host } = await start(t);
   const c = await client(host);
   for (let i = 0; i < 8; i++) c.send({ type: 'auth', pin: `x${i}` });
   c.send({ type: 'auth', pin: PIN });
-  const m = await c.until((m) => m.type === 'auth' && /Terlalu banyak/.test(m.message ?? ''));
+  const m = await c.until((m) => m.type === 'auth' && /Too many/.test(m.message ?? ''));
   assert.equal(m.ok, false);
   c.close();
 });
 
-test('skor kembali setelah server restart', async (t) => {
+test('the score survives a server restart', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   const first = await createApp({ dataDir: dir, pin: PIN, port: 0 });
   first.store.dispatch({ type: 'score', game: 'riftbound', side: 0, delta: 6 });
@@ -97,24 +97,24 @@ test('skor kembali setelah server restart', async (t) => {
   res.close();
 });
 
-test('state rusak disalin dan server tetap hidup', async (t) => {
+test('damaged state is copied and the server stays up', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
-  writeFileSync(join(dir, 'state.json'), '{rusak');
+  writeFileSync(join(dir, 'state.json'), '{corrupt');
   await start(t, dir);
-  assert.ok(readdirSync(dir).some((f) => f.includes('.rusak-')));
+  assert.ok(readdirSync(dir).some((f) => f.includes('.corrupt-')));
 });
 
-test('pesan ngawur tidak menjatuhkan server', async (t) => {
+test('garbage messages do not crash the server', async (t) => {
   const { host } = await start(t);
   const c = await client(host);
-  c.ws.send('bukan json');
+  c.ws.send('not json');
   for (const m of [null, 1, { type: 'action' }, { type: 'action', action: null }, { type: 'auth', pin: {} }]) c.send(m);
   c.send(score(1));
   await c.until((m) => m.state?.boards.riftbound.scores[0] === 1);
   c.close();
 });
 
-test('upload: PIN wajib, isi file diperiksa, gambar dilayani', async (t) => {
+test('upload: PIN required, content checked, image served', async (t) => {
   const { host } = await start(t);
   const post = (bytes: Buffer, pin?: string) => {
     const f = new FormData();
@@ -131,13 +131,13 @@ test('upload: PIN wajib, isi file diperiksa, gambar dilayani', async (t) => {
   assert.equal((await fetch(`http://${host}/img/uploads/index.json`)).status, 404);
 });
 
-test('origin situs lain ditolak', async (t) => {
+test('origins of other sites are refused', async (t) => {
   const { host } = await start(t);
   assert.equal((await fetch(`http://${host}/api/info`, { headers: { origin: 'https://evil.test' } })).status, 403);
   assert.equal((await fetch(`http://${host}/api/info`, { headers: { origin: `http://${host}` } })).status, 200);
 });
 
-test('ketukan beruntun digabung, dan flush menyimpan yang terakhir', async (t) => {
+test('quick taps are combined, and flush saves the last one', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const store = new Store(dir);
@@ -150,24 +150,24 @@ test('ketukan beruntun digabung, dan flush menyimpan yang terakhir', async (t) =
 const send = (host: string, fields: Record<string, string>, bytes = PNG) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(fields)) f.append(k, v);
-  f.append('file', new Blob([new Uint8Array(bytes)]), 'gambar.png');
+  f.append('file', new Blob([new Uint8Array(bytes)]), 'image.png');
   return fetch(`http://${host}/api/upload`, { method: 'POST', body: f, headers: { 'x-pin': PIN } });
 };
 
-test('upload bersamaan dari dua laptop: semua tersimpan, tidak ada yang bentrok', async (t) => {
+test('simultaneous uploads from two laptops: all stored, none clash', async (t) => {
   const { host, dir } = await start(t);
   const other = await client(host);
-  const cards = await Promise.all(Array.from({ length: 20 }, async (_, i) => (await send(host, { game: 'fab', kind: 'card', name: `Kartu ${i}` })).json()));
+  const cards = await Promise.all(Array.from({ length: 20 }, async (_, i) => (await send(host, { game: 'fab', kind: 'card', name: `Card ${i}` })).json()));
   assert.equal(new Set(cards.map((c) => c.id)).size, 20);
   assert.equal(new Set(cards.map((c) => c.image)).size, 20);
   assert.deepEqual(await Promise.all(cards.map(async (c) => (await fetch(`http://${host}${c.image}`)).status)), Array(20).fill(200));
-  assert.equal((await (await fetch(`http://${host}/api/cards/fab?q=kartu`)).json()).length, 20);
-  assert.ok((await other.until((m) => m.library > 0)).library, 'laptop lain diberi tahu');
+  assert.equal((await (await fetch(`http://${host}/api/cards/fab?q=card`)).json()).length, 20);
+  assert.ok((await other.until((m) => m.library > 0)).library, 'the other laptop is told');
   assert.deepEqual(readdirSync(join(dir, 'tmp')), []);
   other.close();
 });
 
-test('logo dari dua laptop bersamaan: semua masuk, maksimal enam', async (t) => {
+test('logos from two laptops at once: all added, six maximum', async (t) => {
   const { host } = await start(t);
   const [a, b] = await Promise.all([client(host), client(host)]);
   const all = await Promise.all(Array.from({ length: 8 }, () => send(host, { kind: 'logo' })));
@@ -178,13 +178,13 @@ test('logo dari dua laptop bersamaan: semua masuk, maksimal enam', async (t) => 
   a.close(); b.close();
 });
 
-test('upload rusak tidak menghentikan upload berikutnya', async (t) => {
+test('a bad upload does not block the next one', async (t) => {
   const { host } = await start(t);
-  const [bad, good] = await Promise.all([send(host, { kind: 'logo' }, Buffer.from('bukan gambar')), send(host, { kind: 'logo' })]);
+  const [bad, good] = await Promise.all([send(host, { kind: 'logo' }, Buffer.from('not an image')), send(host, { kind: 'logo' })]);
   assert.deepEqual([bad.status, good.status], [400, 200]);
 });
 
-test('dua operator menekan + round wins bersamaan: keduanya terhitung', async (t) => {
+test('two operators pressing + round wins at once: both count', async (t) => {
   const { host } = await start(t);
   const [a, b] = await Promise.all([client(host), client(host)]);
   for (const c of [a, b]) { c.send({ type: 'auth', pin: PIN }); await c.until((m) => m.type === 'auth'); }
@@ -194,7 +194,7 @@ test('dua operator menekan + round wins bersamaan: keduanya terhitung', async (t
   a.close(); b.close();
 });
 
-test('filter warna: semua warna yang dipilih harus ada di kartu', async (t) => {
+test('colour filter: the card must have every chosen colour', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   mkdirSync(join(dir, 'cards'));
   const make = (name: string, colors: string[]) => ({ id: name, name, kind: 'card', detail: '', source: null, colors });
@@ -208,7 +208,7 @@ test('filter warna: semua warna yang dipilih harus ada di kartu', async (t) => {
   assert.equal((await fetch(`http://${host}/img/icon/riftbound/..%2f..%2fconfig`)).status, 404);
 });
 
-test('file data yang rusak tidak menghalangi server menyala', async (t) => {
+test('damaged data files do not stop the server from starting', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   for (const d of ['cards', 'cache', 'uploads']) mkdirSync(join(dir, d));
   for (const f of ['cards/fab.json', 'cache/mtg.json', 'uploads/index.json', 'config.json', 'state.json']) writeFileSync(join(dir, f), f === 'cards/fab.json' ? '' : '[{"id":');
@@ -220,7 +220,7 @@ test('file data yang rusak tidak menghalangi server menyala', async (t) => {
   if (pin) process.env.OVERLAY_PIN = pin;
 });
 
-test('undo hanya membatalkan aksi operator; ketukan pemain tetap terhitung', (t) => {
+test('undo reverts operator actions only; player taps still count', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   const store = new Store(dir);
   t.after(async () => { await store.flush(); rmSync(dir, { recursive: true, force: true }); });
@@ -230,14 +230,14 @@ test('undo hanya membatalkan aksi operator; ketukan pemain tetap terhitung', (t)
   tap(0);
   assert.equal(store.canUndo, false);
   store.dispatch({ type: 'setName', seat: 0, name: 'Budi' });
-  store.dispatch({ type: 'setNumber', field: 'target', value: 8 }); // tidak mengubah apa pun
+  store.dispatch({ type: 'setNumber', field: 'target', value: 8 }); // changes nothing
   for (let i = 0; i < 300; i++) tap(i % 2);
   store.undo();
-  assert.equal(store.state.names[0], 'Pemain 1');
+  assert.equal(store.state.names[0], 'Player 1');
   assert.deepEqual(scores(), [151, 150]);
   assert.equal(store.canUndo, false);
 
-  // Ketukan ikut pemainnya walau sisi ditukar, dan bertahan setelah beberapa kali Undo.
+  // Taps follow the player across a side swap, and survive several Undos.
   store.dispatch({ type: 'setScore', game: 'riftbound', side: 0, value: 10 });
   store.dispatch({ type: 'swapSides' });
   tap(0, 2);
@@ -248,13 +248,13 @@ test('undo hanya membatalkan aksi operator; ketukan pemain tetap terhitung', (t)
   store.undo();
   assert.deepEqual(scores(), [148, 152]);
 
-  // Ketukan operator sendiri yang beruntun adalah satu langkah.
+  // The operator's own quick taps are one step.
   for (let i = 0; i < 5; i++) store.dispatch({ type: 'score', game: 'riftbound', side: 0, delta: 1 });
   tap(0);
   store.undo();
   assert.deepEqual(scores(), [149, 152]);
 
-  // Pindah game lalu dibatalkan: ketukan di game itu tidak hilang.
+  // Switching games and undoing it: taps in that game are not lost.
   store.dispatch({ type: 'setGame', game: 'fab' });
   store.dispatch({ type: 'score', game: 'fab', side: 0, delta: -4 }, true);
   store.undo();
@@ -262,7 +262,7 @@ test('undo hanya membatalkan aksi operator; ketukan pemain tetap terhitung', (t)
   assert.equal(store.state.boards.fab.scores[0], 36);
 });
 
-test('undo lewat WebSocket membedakan HP dan operator', async (t) => {
+test('undo over WebSocket tells phones and the operator apart', async (t) => {
   const { host } = await start(t);
   const [op, phone] = await Promise.all([client(host), client(host)]);
   op.send({ type: 'auth', pin: PIN });
@@ -277,7 +277,7 @@ test('undo lewat WebSocket membedakan HP dan operator', async (t) => {
   op.close(); phone.close();
 });
 
-test('upload terpotong atau terlalu besar selalu ditolak', async (t) => {
+test('truncated or oversized uploads are always refused', async (t) => {
   const { host } = await start(t);
   const half = await send(host, { kind: 'logo' }, PNG.subarray(0, 40));
   assert.equal(half.status, 400);
@@ -286,7 +286,7 @@ test('upload terpotong atau terlalu besar selalu ditolak', async (t) => {
   assert.deepEqual(await Promise.all([1, 2, 3].map(async () => (await send(host, { kind: 'logo' }, big)).status)), [413, 413, 413]);
 });
 
-test('Scryfall macet: pencarian yang ditinggalkan dilewati, lalu cache lokal langsung dipakai', async (t) => {
+test('Scryfall stalls: abandoned searches are skipped, then the local cache is used right away', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   mkdirSync(join(dir, 'cache'));
   writeFileSync(join(dir, 'cache', 'mtg.json'), JSON.stringify([{ id: 'x', name: 'Sol Ring', kind: 'card', detail: '', source: null, colors: ['c'] }]));
@@ -302,7 +302,7 @@ test('Scryfall macet: pencarian yang ditinggalkan dilewati, lalu cache lokal lan
   assert.ok(Date.now() - began < 1500);
 });
 
-test('apostrof melengkung dari keyboard HP tetap menemukan kartu', (t) => {
+test('curly apostrophes from phone keyboards still find cards', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   mkdirSync(join(dir, 'cards'));
   writeFileSync(join(dir, 'cards', 'fab.json'), JSON.stringify([{ id: 'a', name: "Aspirant's Climb", kind: 'card', detail: '', source: 'https://', colors: [] }]));

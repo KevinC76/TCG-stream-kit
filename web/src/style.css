@@ -26,7 +26,7 @@ a { color: var(--accent); }
 .error { color: #ff9b8f; }
 .muted { color: var(--dim); padding: 16px 0; }
 
-/* Beranda dan pesan */
+/* Home and messages */
 .home, .score-note { max-width: 34rem; min-height: 100vh; margin: auto; padding: 32px 20px; display: grid; align-content: center; gap: 16px; }
 .home h1, .score-note h1 { font-size: 2.5rem; }
 .home nav { display: grid; gap: 10px; }
@@ -40,13 +40,13 @@ a { color: var(--accent); }
 }
 .score-note .btn { justify-self: start; }
 
-/* Skor di HP. Ukuran angka mengikuti jumlah digit supaya tidak pernah menimpa tombol. */
+/* Score on phones. Digit size follows the number of digits so it never covers the buttons. */
 .score { height: 100vh; height: 100dvh; display: grid; grid-template-rows: 1fr auto 1fr auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .score-half { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; padding: 14px 14px 12px; gap: 8px; }
 .score-half h2 { font-size: 1.75rem; text-align: center; overflow-wrap: anywhere; }
 .score-half small { position: relative; display: block; font: 400 1rem 'Barlow', sans-serif; color: var(--dim); }
 .score-half h2 > span { display: block; overflow: hidden; text-overflow: ellipsis; }
-/* Menggantikan nama kartu sebentar, jadi tata letak tidak bergeser. */
+/* Briefly replaces the card name, so the layout does not shift. */
 .recent { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; background: var(--ink); color: var(--paper); font: 700 1.375rem/1 var(--cond); font-variant-numeric: tabular-nums; }
 .score-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; min-height: 0; }
 .score-row button { padding: 0; touch-action: none; -webkit-touch-callout: none; border: 0; border-radius: 10px; background: var(--ink-3); font: 600 4rem/1 var(--cond); color: var(--accent); }
@@ -91,14 +91,14 @@ input:not([type='file']), select { min-height: 44px; width: 100%; padding: 6px 1
 select { -webkit-appearance: none; appearance: none; padding-right: 36px; background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23aab2be' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 14px center / 12px; }
 .control { max-width: 1500px; margin: auto; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .control header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 12px; margin: -16px -16px 0; padding: 8px 16px; background: var(--ink); }
-/* Undo dan lompatan ke tiap bagian selalu terlihat, juga saat halaman digulir. */
+/* Undo and the section links stay visible while scrolling. */
 [data-page='control'] { scroll-padding-top: 76px; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .bar nav { display: flex; }
 .bar nav a { min-width: 44px; min-height: 44px; padding: 0 10px; display: grid; place-items: center; border-radius: 6px; color: var(--paper); font-weight: 600; text-decoration: none; }
 @media (hover: hover) { .bar nav a:hover { background: var(--ink-3); } }
 @media (max-width: 1099px) {
-  /* Tab permainan ikut tergulir; hanya bar yang menempel. */
+  /* The game tabs scroll away; only the bar sticks. */
   .control header { display: contents; }
   .bar { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: 6px 16px; background: var(--ink); border-bottom: 1px solid var(--line); }
   .bar nav { margin-right: auto; }
@@ -115,7 +115,7 @@ select { -webkit-appearance: none; appearance: none; padding-right: 36px; backgr
 .conn { color: var(--dim); font-size: 14px; }
 .conn.off { color: #ff9b8f; font-weight: 600; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
-/* 3-4 pemain: pengaturan pertandingan memakai satu baris penuh, tanpa ruang kosong di sebelahnya. */
+/* 3-4 players: the match settings take a full row, with no empty space beside them. */
 .grid.n3 .match, .grid.n4 .match { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
 .grid.n3 .match > h2, .grid.n4 .match > h2, .grid.n3 .match > .row, .grid.n4 .match > .row { grid-column: 1 / -1; }
 @media (min-width: 720px) and (max-width: 1399px) { .grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -127,7 +127,7 @@ input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14
 .field > span, .slot small { color: var(--dim); font-size: 14px; }
 .big-score { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .big-score .field { flex: 1 1 96px; }
-/* Tombol pindah ke baris sendiri bila tidak muat selebar 44px. */
+/* Buttons move to their own row when they cannot be 44px wide. */
 .big-score > div { flex: 3 1 100px; } .big-score > .four { flex-basis: 194px; }
 .big-score input:not([type="file"]) { height: 84px; padding: 0; font: 700 3.5rem/1 var(--cond); text-align: center; font-variant-numeric: tabular-nums; }
 .big-score > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
@@ -157,12 +157,12 @@ input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14
 .colors button:hover { border-color: var(--dim); }
 .colors button[aria-pressed='true'] { border-color: var(--accent); background: var(--ink-3); }
 .colors img, .colors svg { width: 28px; height: 28px; object-fit: contain; }
-/* Logo Darkness hitam, jadi butuh alas terang. */
+/* The Darkness logo is black, so it needs a light base. */
 .colors img[src$='duel-masters/b'] { padding: 3px; border-radius: 50%; background: #b9a3cf; }
 .colors .clear { padding: 6px 12px; border-color: transparent; background: none; color: var(--dim); text-decoration: underline; }
 .cards { list-style: none; padding: 4px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); max-height: 60vh; overflow-y: auto; }
-/* Tinggi tetap supaya halaman tidak melompat setiap kali huruf diketik. */
-#kartu .cards, #kartu .gallery > .muted { height: 60vh; align-content: start; }
+/* Fixed height so the page does not jump with every typed letter. */
+#cards .cards, #cards .gallery > .muted { height: 60vh; align-content: start; }
 .cards.battlefield { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cards li { display: grid; align-content: start; justify-items: start; }
 .cards li > button:first-child { width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 14px; font-weight: 600; }
@@ -180,7 +180,7 @@ summary { cursor: pointer; padding: 11px 0; color: var(--dim); }
 dialog { width: min(1000px, calc(100vw - 32px)); max-height: 90vh; overscroll-behavior: contain; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); color: var(--paper); }
 dialog .spot-head { position: sticky; top: -20px; z-index: 1; flex-wrap: nowrap; margin: -20px -20px 0; padding: 14px 20px; background: var(--ink-2); }
 dialog .cards { max-height: none; }
-/* Ruang untuk garis fokus di bawah judul yang menempel. */
+/* Room for the focus ring below the sticky title. */
 .control dialog fieldset { padding-top: 6px; }
 dialog.confirm { width: min(440px, calc(100vw - 32px)); }
 dialog.confirm h2 { margin-bottom: 8px; }
@@ -203,7 +203,7 @@ dialog.confirm .row { margin-top: 20px; }
 }
 dialog::backdrop { background: rgb(0 0 0 / .65); }
 
-/* Overlay 1920x1080: papan pemain 3/4 lebar, kolom kartu dan logo 1/4 */
+/* Overlay 1920x1080: player bars 3/4 wide, card and logo column 1/4 */
 .ov { position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; overflow: hidden; font-family: var(--cond); }
 .ov p { margin: 0; }
 .flip { transition: transform .24s ease-out; }
@@ -218,7 +218,6 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .ov-plate { position: absolute; bottom: 0; inset-inline: 0; height: 104px; display: flex; align-items: center; background: var(--ink); border-top: 6px solid var(--accent); }
 .side-0 .ov-plate { padding-left: 170px; }
 .side-1 .ov-plate { padding-right: 170px; flex-direction: row-reverse; text-align: right; }
-.side-0.plain .ov-plate { padding-left: 24px; } .side-1.plain .ov-plate { padding-right: 24px; }
 .ov-id { flex: 1; min-width: 0; padding: 0 12px; }
 .ov-id strong, .ov-id span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-id strong { font-size: 36px; line-height: 1.1; }
@@ -252,7 +251,7 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .side-0 .ov-fields { left: 176px; } .side-1 .ov-fields { right: 176px; }
 .ov-field { width: 126px; border-radius: 8px; overflow: hidden; background: var(--ink); }
 .ov-field > img { display: block; width: 100%; }
-/* Battlefield mendatar, jadi belakang kartunya diputar. */
+/* Battlefields are landscape, so their card back is rotated. */
 .ov-field .ov-back { position: relative; aspect-ratio: 7 / 5; border: 0; border-radius: 0; }
 .ov-field .ov-back img { position: absolute; left: 50%; top: 50%; width: 71.5%; height: 140%; transform: translate(-50%, -50%) rotate(90deg); }
 .ov-field p { padding: 3px 6px 5px; font-size: 16px; font-weight: 600; line-height: 1.15; text-align: center; }
@@ -271,7 +270,7 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .ov-rounds { font-size: 19px; color: var(--dim); }
 .ov-rounds b { font-size: 26px; line-height: 1; color: var(--paper); text-align: right; } .ov-rounds b:last-child { text-align: left; }
 
-/* 3-4 pemain: satu panel di tiap sudut, tengah meja tetap terlihat */
+/* 3-4 players: one panel in each corner, the middle of the table stays visible */
 .multi .ov-player { width: 560px; height: 250px; }
 .multi .side-0, .multi .side-3 { left: 0; right: auto; } .multi .side-1, .multi .side-2 { right: 0; left: auto; }
 .multi .side-0, .multi .side-1 { top: 0; bottom: auto; }
@@ -279,7 +278,6 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .multi .side-0 .ov-plate, .multi .side-1 .ov-plate { top: 0; bottom: auto; border-top: 0; border-bottom: 6px solid var(--accent); }
 .multi .side-0 .ov-plate, .multi .side-3 .ov-plate { padding-left: 176px; flex-direction: row; text-align: left; }
 .multi .side-1 .ov-plate, .multi .side-2 .ov-plate { padding-right: 176px; flex-direction: row-reverse; text-align: right; }
-.multi .plain .ov-plate { padding-inline: 8px 0; } .multi .side-1.plain .ov-plate, .multi .side-2.plain .ov-plate { padding-inline: 0 8px; }
 .multi .ov-id { padding: 0 14px; }
 .multi .ov-id strong { font-size: 36px; } .multi .ov-id strong.long { font-size: 25px; } .multi .ov-id span { font-size: 20px; }
 .multi .ov-score { width: 132px; font-size: 88px; }
@@ -304,7 +302,7 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .multi .ov-mid { min-height: 108px; }
 .multi .out { filter: grayscale(1); opacity: .6; }
 
-/* Kartu punya kolom sendiri, jadi ukurannya tetap saat terbuka maupun tertutup. */
+/* The card has its own column, so its size is the same face up or face down. */
 .ov-spot { flex: none; width: 100%; min-height: 532px; display: grid; place-items: center; transition: opacity .3s; }
 .ov-spot.off { opacity: 0; }
 .ov-spot img { display: block; max-height: 532px; max-width: 420px; border-radius: 18px; box-shadow: 0 12px 26px rgb(0 0 0 / .6); }
@@ -314,7 +312,7 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .show-spotlight .ov-side { left: 0; padding: 0; justify-content: center; }
 .show-spotlight .ov-spot > * { zoom: 1.85; }
 
-/* Logo dibagi rata di sisa kolom: 1-2 bertumpuk, 3 ke atas dua kolom. */
+/* Logos share the rest of the column: 1-2 stacked, 3 or more in two columns. */
 .ov-logos { flex: 1; min-height: 0; width: 100%; display: grid; grid-auto-rows: minmax(0, 1fr); gap: 20px; }
 .ov-logos > div { position: relative; min-height: 0; }
 .ov-logos img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 3px 8px rgb(0 0 0 / .45)); }

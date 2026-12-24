@@ -5,9 +5,9 @@ export function Home() {
   return (
     <main className="home">
       <h1>Stream table</h1>
-      <p>Pilih permainan untuk membuka penghitung skor.</p>
+      <p>Choose a game to open its score counter.</p>
       <nav>{GAME_IDS.map((g) => <a key={g} data-game={g} href={`/score/${g}`}>{GAMES[g].label}</a>)}</nav>
-      <p className="home-links"><a href="/control">Halaman operator</a> <a href="/overlay">Overlay OBS</a></p>
+      <p className="home-links"><a href="/control">Operator page</a> <a href="/overlay">OBS overlay</a></p>
       <Credit />
     </main>
   );

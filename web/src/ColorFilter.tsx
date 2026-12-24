@@ -17,13 +17,13 @@ function Logo({ game, color }: { game: GameId; color: Color }) {
 
 export function ColorFilter({ game, selected, onChange }: { game: GameId; selected: string[]; onChange: (ids: string[]) => void }) {
   return (
-    <div className="colors" role="group" aria-label="Filter warna">
+    <div className="colors" role="group" aria-label="Filter by colour">
       {COLORS[game].map((c) => (
         <button key={c.id} type="button" aria-label={c.label} title={c.label} aria-pressed={selected.includes(c.id)} onClick={() => onChange(toggleColor(game, selected, c.id))}>
           <Logo game={game} color={c} /><span>{c.label}</span>
         </button>
       ))}
-      {selected.length > 0 && <button type="button" className="clear" onClick={() => onChange([])}>Hapus filter</button>}
+      {selected.length > 0 && <button type="button" className="clear" onClick={() => onChange([])}>Clear filter</button>}
     </div>
   );
 }

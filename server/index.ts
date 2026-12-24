@@ -9,24 +9,24 @@ const distDir = join(root, 'dist');
 const port = Number(process.env.PORT ?? 3000);
 const pin = loadPin(dataDir);
 
-if (!existsSync(distDir)) console.warn('Tampilan web belum di-build. Jalankan: npm run build');
+if (!existsSync(distDir)) console.warn('The web pages have not been built. Run: npm run build');
 const { app } = await createApp({ dataDir, pin, port, distDir });
 try {
   await app.listen({ port, host: '0.0.0.0' });
 } catch (err) {
   const code = (err as NodeJS.ErrnoException).code;
-  console.error(code === 'EADDRINUSE' ? `Port ${port} sedang dipakai. Tutup aplikasi lain, atau jalankan dengan PORT=3001.` : err);
+  console.error(code === 'EADDRINUSE' ? `Port ${port} is in use. Close the other app, or run with PORT=3001.` : err);
   process.exit(1);
 }
 
-const ip = lanAddresses()[0] ?? 'IP-LAPTOP';
+const ip = lanAddresses()[0] ?? 'LAPTOP-IP';
 console.log(`
-  Stream overlay siap
+  Stream overlay is ready
 
   Operator    http://localhost:${port}/control     PIN: ${pin}
   OBS         http://localhost:${port}/overlay
-  Skor di HP  http://${ip}:${port}/score/riftbound  (atau /fab, /mtg, /duel-masters)
+  Phones      http://${ip}:${port}/score/riftbound  (or /fab, /mtg, /duel-masters)
 
-  Tekan Ctrl+C untuk berhenti. Skor tersimpan otomatis.
+  Press Ctrl+C to stop. The score is saved automatically.
 `);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => void app.close().then(() => process.exit(0)));

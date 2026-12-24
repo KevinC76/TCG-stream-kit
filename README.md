@@ -1,80 +1,82 @@
 # TCG Stream Kit
 
-Papan skor untuk stream table toko: Riftbound, Flesh and Blood, Magic: The Gathering, dan Duel Masters. Satu laptop menjalankan server, HP di Wi-Fi yang sama mengubah skor, dan overlay OBS ikut berubah seketika.
+A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The Gathering and Duel Masters. One laptop runs the server, phones on the same Wi-Fi change the score, and the OBS overlay updates instantly.
 
-Proyek komunitas, gratis dan nonkomersial. Bisa dipakai di Windows dan macOS.
+A community project, free and noncommercial. Works on Windows and macOS.
 
-## Mulai
+## Getting started
 
-1. Pasang [Node.js LTS](https://nodejs.org) (minimal 22.18).
-2. Unduh repo ini lewat **Code > Download ZIP**, lalu ekstrak. Bisa juga dengan `git clone`.
-3. Klik dua kali **Mulai (Windows).bat** atau **Mulai (Mac).command**.
+1. Install [Node.js LTS](https://nodejs.org) (22.18 or newer).
+2. Download this repo with **Code > Download ZIP** and extract it, or use `git clone`.
+3. Double-click **Start (Windows).bat** or **Start (Mac).command**.
 
-Pertama kali butuh internet dan beberapa menit untuk menyiapkan aplikasi dan kartu. Setelah itu halaman operator terbuka sendiri. Jendela terminal harus tetap terbuka selama stream.
+The first start needs internet and a few minutes to set up the app and the cards. The operator page then opens by itself. Keep the terminal window open during the stream.
 
-Lewat terminal: `npm install`, `npm run build`, `npm run cards -- --images`, lalu `npm start`.
+From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`.
 
-Terminal menampilkan alamat dan PIN operator.
+The terminal shows the addresses and the operator PIN.
 
-- `/control`: halaman operator (PIN).
-- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`: skor di HP, tanpa login.
-- `/overlay`: semua elemen untuk OBS. `/overlay/scoreboard` dan `/overlay/spotlight` untuk source terpisah.
+- `/control`: operator page (PIN).
+- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`: score on phones, no sign-in.
+- `/overlay`: everything for OBS. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
-Cara menghubungkan ke OBS: [docs/panduan-obs.md](docs/panduan-obs.md).
+How to connect OBS: [docs/obs-guide.md](docs/obs-guide.md).
 
-## Format
+## Formats
 
 - **Riftbound:** 1v1 Match, 1v1 Duel, Sealed, Draft, 2v2, Skirmish, War.
 - **Flesh and Blood:** Classic Constructed, Living Legend, Silver Age, Blitz, Commoner, Sealed, Draft, Ultimate Pit Fight, Round the Table.
 - **Magic:** Standard, Commander/EDH, Booster Draft, Sealed, Pick-Two Draft, Pioneer, Modern, Legacy, Vintage, Pauper, Duel Commander, Commander Limited, Brawl, Oathbreaker, Two-Headed Giant, Planechase, Conspiracy.
 - **Duel Masters:** Original, Advance, 2 Block, Hall of Fame Zero, Duel Party.
 
-Format mengisi jumlah pemain, skor awal, dan jumlah game. Semua angka tetap bisa diubah operator.
+The format sets the number of players, starting score and number of games. The operator can still change every number.
 
-## Laptop spesifikasi rendah
+Each player can have a main card on the overlay: a legend, hero, commander or partner. Magic and Duel Masters formats without one have a **Key card** slot that accepts any card.
 
-Server memakai sekitar 100 MB RAM dan hampir tidak memakai CPU saat skor diam. Yang berat biasanya OBS, jadi:
+## Low-end laptops
 
-- Pakai satu Browser source (`/overlay`), bukan dua.
-- Isi FPS Browser source dengan 30.
-- Buka halaman operator dari HP atau tablet lain, dan tutup browser di laptop.
+The server uses about 100 MB of RAM and almost no CPU while the score is idle. OBS is usually the heavy part, so:
 
-## Legend tanpa background (opsional)
+- Use one Browser source (`/overlay`), not two.
+- Set the Browser source FPS to 30.
+- Open the operator page on a phone or tablet, and close the browser on the laptop.
+
+## Legends without a background (optional)
 
 ```bash
 uv run --python 3.12 --with "rembg[cpu]" scripts/cutout-legends.py
 ```
 
-Butuh [uv](https://docs.astral.sh/uv/), sekitar 10 menit, dan komputer yang cukup kuat. Untuk laptop toko, jalankan di komputer lain lalu salin folder `data/legends`. Tanpa langkah ini, overlay menampilkan kartu legend biasa. Hasil yang kurang rapi bisa diganti lewat **Ganti gambar** di halaman operator.
+This needs [uv](https://docs.astral.sh/uv/), about 10 minutes and a reasonably powerful computer. For the store laptop, run it on another computer and copy the `data/legends` folder. Without this step the overlay shows the normal legend card. Replace any untidy result with **Replace image** on the operator page.
 
-Gambar kartu tidak disertakan di repo ini; tiap pengguna mengunduhnya dari sumber aslinya.
+Card images are not included in this repo; each user downloads them from the original sources.
 
-## Perlu diketahui
+## Good to know
 
-- Siapa pun di Wi-Fi yang sama bisa mengubah skor. Pakai Wi-Fi khusus staf dan pemain bila perlu; operator bisa mengoreksi angkanya di `/control`.
-- PIN dan skor dikirim lewat HTTP biasa. Jangan buka port ini ke internet.
-- Set baru rilis: jalankan lagi `npm run cards -- --images`, lalu script background, lalu restart server.
-- PIN ada di `data/config.json`. Hapus file itu untuk membuat PIN baru.
-- Skor tetap berjalan tanpa internet. Kartu yang gambarnya belum pernah dibuka dan pencarian MTG baru butuh internet.
+- Anyone on the same Wi-Fi can change the score. Use a Wi-Fi network just for staff and players if needed; the operator can correct the numbers in `/control`.
+- The PIN and scores travel over plain HTTP. Do not open this port to the internet.
+- When a new set is released: run `npm run cards -- --images` again, then the background script, then restart the server.
+- The PIN is stored in `data/config.json`. Delete that file to get a new PIN.
+- Scoring works without internet. Card images that were never opened and new MTG searches need internet.
 
-## Pengembangan
+## Development
 
-`npm test` menguji aturan dan server. `npm run e2e` menguji lewat Google Chrome. `npm run typecheck` memeriksa tipe.
+`npm test` checks the rules and the server. `npm run e2e` tests through Google Chrome. `npm run typecheck` checks types.
 
-## Hak cipta dan identitas
+## Copyright and identity
 
-**TCG Stream Kit** © 2026 KevinC76. Dibuat dan dikelola oleh [KevinC76](https://github.com/KevinC76).
+**TCG Stream Kit** © 2026 KevinC76. Created and maintained by [KevinC76](https://github.com/KevinC76).
 
-Nama "TCG Stream Kit" adalah identitas proyek ini. Turunan proyek boleh dibuat sesuai lisensi, dengan tetap menyertakan pemberitahuan hak cipta, tetapi jangan memakai nama yang memberi kesan sebagai proyek resmi ini.
+The name "TCG Stream Kit" is the identity of this project. You may make derivatives under the license, keeping the copyright notice, but do not use a name that suggests yours is this official project.
 
-## Lisensi
+## License
 
-Kode proyek ini berlisensi [MIT](LICENSE). Lisensi itu tidak mencakup nama game, data, gambar, dan artwork kartu, yang tetap milik pemegang haknya.
+The code is licensed under [MIT](LICENSE). The license does not cover game names, data, images or card artwork, which remain the property of their owners.
 
-## Sumber data dan hak cipta
+## Data sources and rights
 
-Galeri resmi Riot dan Riftcodex (Riftbound), the-fab-cube termasuk branch set terbaru (Flesh and Blood), Scryfall (MTG), Duel Masters Wiki lewat dabu/duelmasters-cockatrice (Duel Masters). Gambar belakang kartu: Riftbound-TTS, Talishar, Scryfall, dan Wikipedia.
+Riot's official gallery and Riftcodex (Riftbound), the-fab-cube including its branches for new sets (Flesh and Blood), Scryfall (MTG), and the Duel Masters Wiki through dabu/duelmasters-cockatrice (Duel Masters). Card back images: Riftbound-TTS, Talishar, Scryfall and Wikipedia.
 
 TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 
-Kebijakan Riot membatasi pemakaian pada proyek nonkomersial. Baca <https://www.riotgames.com/en/legal> dan <https://developer.riotgames.com/policies/riftbound> sebelum membuat turunan proyek ini.
+Riot's policy limits use to noncommercial projects. Read <https://www.riotgames.com/en/legal> and <https://developer.riotgames.com/policies/riftbound> before making a derivative of this project.

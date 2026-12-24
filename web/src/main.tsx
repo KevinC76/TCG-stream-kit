@@ -20,5 +20,5 @@ function Page() {
 
 const page = location.pathname.split('/')[1];
 document.documentElement.dataset.page = page || 'home';
-document.title = { overlay: 'Overlay', control: 'Operator', score: 'Skor' }[page] ?? 'Stream Overlay';
+document.title = { overlay: 'Overlay', control: 'Operator', score: 'Score' }[page] ?? 'Stream Overlay';
 createRoot(document.getElementById('root')!).render(<Page />);

@@ -1,14 +1,14 @@
-/** Filter warna galeri kartu: domain, pitch, mana, dan civilization. */
+/** Colour filters for the card gallery: domain, pitch, mana and civilization. */
 import type { GameId } from './game.ts';
 
 export interface Color {
   id: string;
   label: string;
-  /** Warna cadangan bila logo belum terunduh. */
+  /** Fallback colour when the logo has not been downloaded. */
   hex: string;
-  /** Tidak bisa digabung dengan pilihan lain, misalnya pitch dan kartu tanpa warna. */
+  /** Cannot be combined with other choices, such as pitch and colourless cards. */
   alone?: boolean;
-  /** Flesh and Blood: jumlah titik pitch. */
+  /** Flesh and Blood: number of pitch dots. */
   pitch?: 1 | 2 | 3;
 }
 
@@ -20,21 +20,21 @@ export const COLORS: Record<GameId, Color[]> = {
     { id: 'body', label: 'Body', hex: '#dd7a26' },
     { id: 'chaos', label: 'Chaos', hex: '#7a4aa8' },
     { id: 'order', label: 'Order', hex: '#cda32c' },
-    { id: 'colorless', label: 'Tanpa warna', hex: '#8a929e', alone: true },
+    { id: 'colorless', label: 'Colourless', hex: '#8a929e', alone: true },
   ],
   fab: [
-    { id: 'red', label: 'Merah', hex: '#d8323a', alone: true, pitch: 1 },
-    { id: 'yellow', label: 'Kuning', hex: '#e6b422', alone: true, pitch: 2 },
-    { id: 'blue', label: 'Biru', hex: '#2f7fd0', alone: true, pitch: 3 },
-    { id: 'colorless', label: 'Tanpa pitch', hex: '#8a929e', alone: true },
+    { id: 'red', label: 'Red', hex: '#d8323a', alone: true, pitch: 1 },
+    { id: 'yellow', label: 'Yellow', hex: '#e6b422', alone: true, pitch: 2 },
+    { id: 'blue', label: 'Blue', hex: '#2f7fd0', alone: true, pitch: 3 },
+    { id: 'colorless', label: 'No pitch', hex: '#8a929e', alone: true },
   ],
   mtg: [
-    { id: 'w', label: 'Putih', hex: '#f3ecd0' },
-    { id: 'u', label: 'Biru', hex: '#7fb8dd' },
-    { id: 'b', label: 'Hitam', hex: '#a69f9d' },
-    { id: 'r', label: 'Merah', hex: '#e58a70' },
-    { id: 'g', label: 'Hijau', hex: '#8fc3a0' },
-    { id: 'c', label: 'Tanpa warna', hex: '#ccc5c0', alone: true },
+    { id: 'w', label: 'White', hex: '#f3ecd0' },
+    { id: 'u', label: 'Blue', hex: '#7fb8dd' },
+    { id: 'b', label: 'Black', hex: '#a69f9d' },
+    { id: 'r', label: 'Red', hex: '#e58a70' },
+    { id: 'g', label: 'Green', hex: '#8fc3a0' },
+    { id: 'c', label: 'Colourless', hex: '#ccc5c0', alone: true },
   ],
   'duel-masters': [
     { id: 'w', label: 'Light', hex: '#e9c93a' },
@@ -46,7 +46,7 @@ export const COLORS: Record<GameId, Color[]> = {
   ],
 };
 
-/** Beberapa warna berarti kartu harus punya semuanya. */
+/** Several colours mean the card must have all of them. */
 export function toggleColor(game: GameId, selected: string[], id: string): string[] {
   if (selected.includes(id)) return selected.filter((c) => c !== id);
   const alone = (c: string) => COLORS[game].find((x) => x.id === c)?.alone;

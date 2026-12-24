@@ -23,28 +23,28 @@ export function lanAddresses(): string[] {
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string }) {
-  const app = Fastify({ bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // ID kartu bisa panjang
+  const app = Fastify({ bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
   const store = new Store(opts.dataDir);
   const cards = new Cards(opts.dataDir);
   const clients = new Set<WebSocket>();
-  // Halaman yang masih terbuka dari versi lama memuat ulang dirinya bila nilai ini berubah.
+  // Pages left open from an older version reload themselves when this value changes.
   const page = opts.distDir && join(opts.distDir, 'index.html');
   const build = page && existsSync(page) ? createHash('sha1').update(readFileSync(page)).digest('hex').slice(0, 12) : '';
 
-  // Batasi tebakan PIN per alamat IP.
+  // Limit PIN guesses per IP address.
   const fails = new Map<string, { count: number; until: number }>();
-  const checkPin = (ip: string, pin: unknown): 'ok' | 'salah' | 'terkunci' => {
+  const checkPin = (ip: string, pin: unknown): 'ok' | 'wrong' | 'locked' => {
     const f = fails.get(ip);
     if (f && f.count >= MAX_FAILS) {
-      if (Date.now() < f.until) return 'terkunci';
+      if (Date.now() < f.until) return 'locked';
       fails.delete(ip);
     }
     if (typeof pin === 'string' && timingSafeEqual(digest(pin), digest(opts.pin))) { fails.delete(ip); return 'ok'; }
     fails.set(ip, { count: (fails.get(ip)?.count ?? 0) + 1, until: Date.now() + LOCK_MS });
-    return 'salah';
+    return 'wrong';
   };
 
-  /** Situs lain yang dibuka di HP yang sama tidak boleh mengirim perintah ke server ini. */
+  /** Other sites open on the same phone must not send commands to this server. */
   const sameOrigin = (req: FastifyRequest) => {
     const { origin, host } = req.headers;
     if (!origin) return true;
@@ -74,7 +74,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1, fields: 8 } });
 
   app.addHook('onRequest', async (req, reply) => {
-    if (!sameOrigin(req)) return reply.code(403).send({ error: 'Origin ditolak.' });
+    if (!sameOrigin(req)) return reply.code(403).send({ error: 'Origin not allowed.' });
   });
 
   app.get('/ws', { websocket: true }, (ws, req) => {
@@ -91,14 +91,14 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (msg.type === 'auth') {
         const result = checkPin(req.ip, msg.pin);
         operator = result === 'ok';
-        return send(ws, { type: 'auth', ok: operator, message: operator ? undefined : result === 'salah' ? 'PIN salah.' : 'Terlalu banyak percobaan. Coba lagi dalam 1 menit.' });
+        return send(ws, { type: 'auth', ok: operator, message: operator ? undefined : result === 'wrong' ? 'Wrong PIN.' : 'Too many attempts. Try again in 1 minute.' });
       }
       if (msg.type === 'action' && msg.action && typeof msg.action === 'object') {
-        // Tanpa PIN, hanya tambah/kurang skor yang diizinkan.
-        if (msg.action.type !== 'score' && !operator) return send(ws, { type: 'error', message: 'Butuh PIN operator.' });
+        // Without a PIN, only adding or subtracting score is allowed.
+        if (msg.action.type !== 'score' && !operator) return send(ws, { type: 'error', message: 'Operator PIN required.' });
         return store.dispatch(msg.action, !operator);
       }
-      if (msg.type === 'undo') return operator ? store.undo() : send(ws, { type: 'error', message: 'Butuh PIN operator.' });
+      if (msg.type === 'undo') return operator ? store.undo() : send(ws, { type: 'error', message: 'Operator PIN required.' });
     });
     send(ws, stateMessage());
   });
@@ -107,35 +107,35 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
 
   app.get<{ Params: { game: string }; Querystring: { q?: string; kind?: string; colors?: string } }>('/api/cards/:game', async (req, reply) => {
     const { game } = req.params;
-    if (!isGame(game)) return reply.code(404).send({ error: 'Game tidak dikenal.' });
+    if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
     const kind = (['character', 'battlefield', 'card'] as const).find((k) => k === req.query.kind) ?? null;
     return cards.search(game, String(req.query.q ?? '').slice(0, 100), kind, parseColors(game, req.query.colors), () => reply.raw.destroyed);
   });
 
   app.post('/api/upload', async (req, reply) => {
     const check = checkPin(req.ip, req.headers['x-pin']);
-    if (check !== 'ok') return reply.code(check === 'salah' ? 401 : 429).send({ error: 'PIN operator tidak valid.' });
+    if (check !== 'ok') return reply.code(check === 'wrong' ? 401 : 429).send({ error: 'Invalid operator PIN.' });
     const file = await req.file();
-    if (!file) return reply.code(400).send({ error: 'File belum dipilih.' });
-    const bytes = await file.toBuffer(); // biasanya melempar 413 bila melewati batas
-    if (file.file.truncated) return reply.code(413).send({ error: 'File terlalu besar.' });
+    if (!file) return reply.code(400).send({ error: 'No file selected.' });
+    const bytes = await file.toBuffer(); // usually throws 413 when over the limit
+    if (file.file.truncated) return reply.code(413).send({ error: 'File is too large.' });
     const field = (n: string) => { const f = file.fields[n]; return f && !Array.isArray(f) && f.type === 'field' ? String(f.value) : ''; };
     try {
       if (field('kind') === 'logo') {
-        // Logo langsung dipasang di sini, jadi tidak bergantung pada pesan kedua dari browser.
-        const full = () => new Error(`Maksimal ${MAX_LOGOS} logo. Hapus salah satu dulu.`);
+        // The logo is added right here, so it does not depend on a second message from the browser.
+        const full = () => new Error(`${MAX_LOGOS} logos maximum. Remove one first.`);
         if (store.state.logos.length >= MAX_LOGOS) throw full();
         const url = await cards.addLogo(bytes);
         store.dispatch({ type: 'addLogo', url });
-        // Upload lain bisa mengisi tempat terakhir selagi file ini disimpan.
+        // Another upload can take the last place while this file is being saved.
         if (!store.state.logos.includes(url)) throw full();
         return { url };
       }
       const game = field('game');
       const kind = field('kind');
       const name = field('name').trim().slice(0, 120);
-      if (!isGame(game) || !['character', 'battlefield', 'card', 'back'].includes(kind)) throw new Error('Tujuan upload tidak valid.');
-      if (!name) throw new Error('Nama kartu wajib diisi.');
+      if (!isGame(game) || !['character', 'battlefield', 'card', 'back'].includes(kind)) throw new Error('Invalid upload target.');
+      if (!name) throw new Error('A card name is required.');
       const card = await cards.addUpload(game, kind as CardKind, name, bytes, field('replaces') || undefined);
       store.dispatch({ type: 'refreshCard', game, card });
       broadcast();
@@ -150,12 +150,12 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   app.get<{ Params: { game: string; id: string } }>('/img/icon/:game/:id', async (req, reply) => {
     const { game, id } = req.params;
     const icon = isGame(game) && COLORS[game].some((c) => c.id === id) ? cards.icon(game, id) : null;
-    if (!icon) return reply.code(404).send({ error: 'Logo belum ada.' });
+    if (!icon) return reply.code(404).send({ error: 'No logo yet.' });
     return reply.header('Cache-Control', 'no-cache').sendFile(icon.file, icon.dir);
   });
   app.get<{ Params: { game: string } }>('/img/back/:game', async (req, reply) => {
     const back = isGame(req.params.game) ? cards.back(req.params.game) : null;
-    if (!back) return reply.code(404).send({ error: 'Gambar belakang kartu belum ada.' });
+    if (!back) return reply.code(404).send({ error: 'No card back image yet.' });
     return reply.header('Cache-Control', 'no-cache').sendFile(back.file, back.dir);
   });
   app.get<{ Params: { game: string; id: string }; Querystring: { s?: string } }>('/img/card/:game/:id', async (req, reply) => {
@@ -163,14 +163,14 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     const thumb = isGame(game) && req.query.s === '1' ? cards.thumbnail(game, id) : null;
     if (thumb && 'url' in thumb) return reply.header('Cache-Control', 'no-store').redirect(thumb.url);
     const file = thumb?.file ?? (isGame(game) ? await cards.image(game, id) : null);
-    if (!file) return reply.code(404).send({ error: 'Gambar tidak tersedia.' });
+    if (!file) return reply.code(404).send({ error: 'Image not available.' });
     return reply.header('Cache-Control', 'public, max-age=604800').sendFile(file, join(opts.dataDir, 'cache'));
   });
 
   if (opts.distDir && existsSync(opts.distDir)) {
     await app.register(fastifyStatic, { root: opts.distDir, prefix: '/', decorateReply: false, wildcard: false });
     app.setNotFoundHandler((req, reply) => {
-      if (req.method !== 'GET' || /^\/(api|img|ws|assets)\b/.test(req.url)) return reply.code(404).send({ error: 'Tidak ditemukan.' });
+      if (req.method !== 'GET' || /^\/(api|img|ws|assets)\b/.test(req.url)) return reply.code(404).send({ error: 'Not found.' });
       return reply.header('Cache-Control', 'no-cache').sendFile('index.html', opts.distDir!);
     });
   }

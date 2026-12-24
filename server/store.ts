@@ -17,14 +17,14 @@ function load(file: string): MatchState {
   try {
     return restore(JSON.parse(readFileSync(file, 'utf8')));
   } catch (err) {
-    renameSync(file, `${file}.rusak-${Date.now()}`);
-    console.warn('State lama tidak terbaca, mulai dari awal. Salinannya disimpan.', err);
+    renameSync(file, `${file}.corrupt-${Date.now()}`);
+    console.warn('The saved state could not be read, starting fresh. A copy was kept.', err);
     return base;
   }
 }
 
 type Tap = { game: GameId; side: number; delta: number };
-/** Satu aksi operator: keadaan sebelumnya, dan ketukan pemain yang masuk sesudahnya. */
+/** One operator action: the state before it, and the player taps that arrived after it. */
 type Step = { state: MatchState; key: string | null; at: number; swapped: boolean; taps: Tap[] };
 
 function addTap(taps: Tap[], tap: Tap) {
@@ -33,7 +33,7 @@ function addTap(taps: Tap[], tap: Tap) {
   else taps.push(tap);
 }
 
-/** Satu sumber kebenaran untuk skor. Ketukan beruntun digabung menjadi satu penulisan ke disk. */
+/** Single source of truth for the score. Quick taps are combined into one write to disk. */
 export class Store {
   state: MatchState;
   private history: Step[] = [];
@@ -53,10 +53,10 @@ export class Store {
   get canUndo() { return this.history.length > 0; }
   onChange(fn: () => void) { this.listeners.add(fn); }
 
-  /** `fromPlayer`: ketukan dari HP. Tidak menjadi langkah Undo, dan tetap berlaku saat operator menekan Undo. */
+  /** `fromPlayer`: a tap from a phone. It is not an Undo step, and it survives when the operator presses Undo. */
   dispatch(action: Action, fromPlayer = false) {
     const next = reduce(this.state, action);
-    // Aksi yang tidak mengubah apa pun tidak boleh menjadi langkah Undo kosong.
+    // Actions that change nothing must not become empty Undo steps.
     if (next === this.state || isDeepStrictEqual(next, this.state)) return;
     const last = this.history.at(-1);
     if (fromPlayer && action.type === 'score') {
@@ -66,21 +66,21 @@ export class Store {
     }
     const key = action.type === 'score' ? `${action.game}|${action.side}` : null;
     const now = Date.now();
-    // Ketukan operator yang beruntun di sisi yang sama dihitung satu langkah Undo.
+    // Quick operator taps on the same side count as one Undo step.
     if (key && last?.key === key && now - last.at < TAP_MERGE_MS) last.at = now;
     else this.history.push({ state: this.state, key, at: now, swapped: action.type === 'swapSides', taps: [] });
     if (this.history.length > HISTORY) this.history.shift();
     this.commit(next);
   }
 
-  /** Membatalkan aksi operator terakhir, lalu memasang kembali ketukan pemain yang masuk sesudahnya. */
+  /** Reverts the last operator action, then reapplies the player taps that arrived after it. */
   undo() {
     const step = this.history.pop();
     if (!step) return;
     const boards = { ...step.state.boards };
     const earlier = this.history.at(-1);
     for (const tap of step.taps) {
-      // Setelah "Tukar sisi", sisi 0 adalah pemain yang sebelumnya di sisi 1.
+      // After "Swap sides", side 0 is the player who used to be on side 1.
       const side = step.swapped ? 1 - tap.side : tap.side;
       const board = boards[tap.game];
       boards[tap.game] = { ...board, scores: board.scores.map((n, i) => (i === side ? Math.min(MAX_SCORE, Math.max(0, n + tap.delta)) : n)) };
@@ -95,14 +95,14 @@ export class Store {
     this.timer ??= setTimeout(() => void this.flush(), SAVE_DELAY_MS);
   }
 
-  /** Menulis state yang belum tersimpan. Dipanggil juga saat server ditutup. */
+  /** Writes unsaved state. Also called when the server shuts down. */
   flush(): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
     this.writing = this.writing.then(async () => {
       const state = this.state;
       if (state === this.saved) return;
-      // Di Windows, antivirus bisa mengunci file sesaat sehingga rename gagal.
+      // On Windows, antivirus can briefly lock a file and make the rename fail.
       for (let attempt = 1; ; attempt++) {
         try {
           await writeFile(`${this.file}.tmp`, JSON.stringify(state));
@@ -111,7 +111,7 @@ export class Store {
           return;
         } catch (err) {
           if (attempt === 6) {
-            console.error('Gagal menyimpan skor, dicoba lagi sebentar lagi:', err);
+            console.error('Could not save the score, retrying shortly:', err);
             this.timer ??= setTimeout(() => void this.flush(), RETRY_MS);
             this.timer.unref();
             return;

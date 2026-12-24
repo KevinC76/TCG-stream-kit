@@ -4,8 +4,8 @@ const HOLD_MS = 450;
 const REPEAT_MS = 600;
 
 /**
- * Ketuk = 1. Tahan = 5, dan berulang selama masih ditahan. Dihitung dari jari yang menekan tombol ini,
- * bukan dari `click`, karena browser membuang `click` saat dua pemain menyentuh layar bersamaan.
+ * Tap = 1. Hold = 5, repeating while held. Counted from the finger that pressed this button,
+ * not from `click`, because browsers drop `click` when two players touch the screen at once.
  */
 export function HoldButton({ sign, hold, onChange, disabled, label, children }: { sign: 1 | -1; hold: boolean; onChange: (delta: number) => void; disabled: boolean; label: string; children: ReactNode }) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -18,7 +18,7 @@ export function HoldButton({ sign, hold, onChange, disabled, label, children }: 
   useEffect(() => stop, []);
   const down = (e: PointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0 || disabled || finger.current !== null) return;
-    // Sentuhan otomatis "terkunci" ke tombol; dilepas supaya jari yang bergeser keluar terdeteksi.
+    // Touches are captured by the button automatically; released so a finger sliding off is noticed.
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     finger.current = e.pointerId;
     held.current = false;

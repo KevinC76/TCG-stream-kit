@@ -1,11 +1,11 @@
-/** State pertandingan dan aturan perubahannya. Dipakai server, web, dan test. */
+/** Match state and the rules for changing it. Shared by the server, web and tests. */
 import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
 
 export const GAMES = {
-  riftbound: { label: 'Riftbound', counter: 'Poin', battlefield: true, ko: false },
+  riftbound: { label: 'Riftbound', counter: 'Points', battlefield: true, ko: false },
   fab: { label: 'Flesh and Blood', counter: 'Life', battlefield: false, ko: true },
   mtg: { label: 'Magic: The Gathering', counter: 'Life', battlefield: false, ko: true },
-  // Shield 0 belum berarti kalah, jadi tidak ditandai gugur.
+  // 0 shields does not mean a loss yet, so the player is not marked as out.
   'duel-masters': { label: 'Duel Masters', counter: 'Shield', battlefield: false, ko: false },
 } as const;
 
@@ -14,31 +14,31 @@ export const GAME_IDS = Object.keys(GAMES) as GameId[];
 export const isGame = (v: unknown): v is GameId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(GAMES, v);
 
 export const MAX_SEATS = 4;
-/** Setiap pemain Riftbound membawa tiga battlefield. */
+/** Every Riftbound player brings three battlefields. */
 export const FIELDS = 3;
 export const MAX_LOGOS = 6;
 export interface CardRef { id: string; name: string; image: string | null; cutout?: string | null; credit?: string }
 
 /**
- * "Seat" adalah kursi pemain (0–3). "Side" adalah pihak yang punya skor: satu pemain,
- * atau satu tim berisi dua seat. Semua array selalu sepanjang MAX_SEATS.
+ * A "seat" is a player's chair (0–3). A "side" is whoever owns a score: one player,
+ * or one team of two seats. All arrays are always MAX_SEATS long.
  */
 export interface Board {
   format: string;
   players: number;
   scores: number[];
-  /** Life/shield awal; untuk Riftbound selalu 0. */
+  /** Starting life/shields; always 0 for Riftbound. */
   start: number;
-  /** Poin kemenangan Riftbound. */
+  /** Riftbound points needed to win. */
   target: number;
-  /** Jumlah game yang harus dimenangkan (Bo3 = 2). */
+  /** Number of games needed to win (Bo3 = 2). */
   winsNeeded: number;
   characters: (CardRef | null)[];
-  /** Per seat, masing-masing sepanjang FIELDS. */
+  /** Per seat, each FIELDS long. */
   battlefields: (CardRef | null)[][];
 }
 
-/** show = kartu terbuka, back = tertutup, off = tidak ada di overlay. */
+/** show = face up, back = face down, off = not on the overlay. */
 export type SpotMode = 'show' | 'back' | 'off';
 
 export interface MatchState {
@@ -50,7 +50,7 @@ export interface MatchState {
   roundWins: number[];
   boards: Record<GameId, Board>;
   spotlight: { card: CardRef | null; mode: SpotMode };
-  /** Logo toko dan sponsor, tampil di bawah kartu. */
+  /** Store and sponsor logos, shown below the card. */
   logos: string[];
 }
 
@@ -63,9 +63,9 @@ export type Action =
   | { type: 'setText'; field: 'eventName' | 'roundLabel'; value: string }
   | { type: 'setNumber'; field: 'winsNeeded' | 'target' | 'start' | 'players'; value: number }
   | { type: 'setWins'; field: 'gameWins' | 'roundWins'; side: number; value: number }
-  /** Dipakai tombol − dan +, supaya dua operator yang menekan bersamaan tidak saling menimpa. */
+  /** Used by the − and + buttons, so two operators pressing at once do not overwrite each other. */
   | { type: 'addWins'; field: 'gameWins' | 'roundWins'; side: number; delta: 1 | -1 }
-  /** Mengganti gambar kartu yang sedang dipakai setelah ada upload baru. */
+  /** Updates the image of cards in use after a new upload. */
   | { type: 'refreshCard'; game: GameId; card: CardRef }
   | { type: 'setCard'; slot: 'characters' | 'battlefields'; seat: number; index?: number; card: CardRef | null }
   | { type: 'winGame'; side: number }
@@ -84,9 +84,11 @@ const isInt = (v: unknown): v is number => Number.isInteger(v);
 const text = (v: unknown, max = 40) => (typeof v === 'string' ? v.slice(0, max) : null);
 const fill = <T>(value: T): T[] => Array<T>(MAX_SEATS).fill(value);
 const put = <T>(list: T[], i: number, value: T): T[] => list.map((v, n) => (n === i ? value : v));
-const defaultNames = () => ['Pemain 1', 'Pemain 2', 'Pemain 3', 'Pemain 4'];
+/** Default labels saved by versions that were in Indonesian. */
+const english = (v: unknown) => (typeof v === 'string' ? v.replace(/^Pemain (\d)$/, 'Player $1').replace(/^Ronde (\d+)$/, 'Round $1') : v);
+const defaultNames = () => ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
 const noFields = (): Board['battlefields'] => Array.from({ length: MAX_SEATS }, () => Array(FIELDS).fill(null));
-/** Kartu yang sengaja dihilangkan dari overlay tetap hilang. */
+/** A card removed from the overlay on purpose stays removed. */
 const closed = (mode: SpotMode = 'back'): MatchState['spotlight'] => ({ card: null, mode: mode === 'off' ? 'off' : 'back' });
 
 function newBoard(f: Format): Board {
@@ -101,7 +103,7 @@ export function initialState(): MatchState {
     game: 'riftbound',
     names: defaultNames(),
     eventName: '',
-    roundLabel: 'Ronde 1',
+    roundLabel: 'Round 1',
     gameWins: fill(0),
     roundWins: fill(0),
     boards: Object.fromEntries(GAME_IDS.map((g) => [g, newBoard(FORMATS[g][0])])) as Record<GameId, Board>,
@@ -110,9 +112,9 @@ export function initialState(): MatchState {
   };
 }
 
-export interface Table { board: Board; format: Format; sides: number; seatsOf: (side: number) => number[]; character: string | null; battlefield: boolean }
+export interface Table { board: Board; format: Format; sides: number; seatsOf: (side: number) => number[]; character: string; battlefield: boolean }
 
-/** Susunan meja untuk game yang sedang aktif. */
+/** Table layout for the active game. */
 export function table(s: MatchState): Table {
   const board = s.boards[s.game];
   const format = formatOf(s.game, board.format);
@@ -120,15 +122,15 @@ export function table(s: MatchState): Table {
     board, format,
     sides: format.team ? 2 : board.players,
     seatsOf: (side) => (format.team ? [side * 2, side * 2 + 1] : [side]),
-    character: format.character ?? null,
+    character: format.character,
     battlefield: GAMES[s.game].battlefield,
   };
 }
 
-/** Melengkapi state dari versi lama atau file yang tidak utuh. */
+/** Completes state from an older version or an incomplete file. */
 export function restore(saved: any): MatchState {
   const base = initialState();
-  if (!isGame(saved?.game)) throw new Error('game tidak dikenal');
+  if (!isGame(saved?.game)) throw new Error('unknown game');
   const pad = <T>(list: unknown, fallback: T[]): T[] => fallback.map((v, i) => (Array.isArray(list) && list[i] != null ? (list[i] as T) : v));
   const boards = { ...base.boards };
   for (const g of GAME_IDS) {
@@ -141,7 +143,7 @@ export function restore(saved: any): MatchState {
       players: clamp(num(old.players, fresh.players), 2, MAX_SEATS),
       start: num(old.start, fresh.start), target: num(old.target, fresh.target), winsNeeded: num(old.winsNeeded, fresh.winsNeeded),
       scores: fresh.scores.map((d, i) => clamp(num(old.scores?.[i], d), 0, MAX_SCORE)), characters: pad(old.characters, fresh.characters), 
-      // Versi lama hanya menyimpan satu battlefield per pemain.
+      // Older versions stored one battlefield per player.
       battlefields: fresh.battlefields.map((empty, i) => { const v = old.battlefields?.[i]; return pad(Array.isArray(v) ? v : [v], empty); }),
     };
   }
@@ -149,16 +151,16 @@ export function restore(saved: any): MatchState {
   return {
     ...base,
     game: saved.game,
-    eventName: text(saved.eventName, 60) ?? '', roundLabel: text(saved.roundLabel, 60) ?? base.roundLabel,
-    // Versi lama hanya menyimpan satu logo.
+    eventName: text(saved.eventName, 60) ?? '', roundLabel: text(english(saved.roundLabel), 60) ?? base.roundLabel,
+    // Older versions stored a single logo.
     logos: (Array.isArray(saved.logos) ? saved.logos : [saved.logo]).map(localUrl).filter((u: string | null): u is string => u !== null).slice(0, MAX_LOGOS),
-    names: pad(saved.names, base.names), gameWins: pad(saved.gameWins, base.gameWins), roundWins: pad(saved.roundWins, base.roundWins),
+    names: pad(saved.names, base.names).map((n) => english(n) as string), gameWins: pad(saved.gameWins, base.gameWins), roundWins: pad(saved.roundWins, base.roundWins),
     boards,
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: ['show', 'back', 'off'].includes(mode) ? mode : 'back' },
   };
 }
 
-/** Gambar hanya boleh menunjuk ke file yang dilayani server ini. */
+/** Images may only point to files served by this server. */
 function localUrl(v: unknown) {
   return typeof v === 'string' && /^\/img\/[\w\-./%*]+(\?v=\d+)?$/.test(v) && !v.includes('..') ? v : null;
 }
@@ -172,7 +174,7 @@ function cleanCard(v: unknown): CardRef | null {
   return { id, name, image: localUrl(c.image), cutout: localUrl(c.cutout), credit: text(c.credit, 120) ?? undefined };
 }
 
-/** Mengembalikan state baru, atau state yang sama bila aksi tidak valid / tidak mengubah apa pun. */
+/** Returns a new state, or the same one if the action is invalid or changes nothing. */
 export function reduce(s: MatchState, a: Action): MatchState {
   const { board, format, sides } = table(s);
   const seats = board.players;
@@ -182,7 +184,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
 
   switch (a.type) {
     case 'score': {
-      // Halaman skor untuk game yang tidak aktif tidak boleh mengubah overlay.
+      // A score page for an inactive game must not change the overlay.
       if (a.game !== s.game || !isSide(a.side) || !isInt(a.delta) || Math.abs(a.delta) > 50) return s;
       const value = clamp(board.scores[a.side] + a.delta, 0, MAX_SCORE);
       return value === board.scores[a.side] ? s : withBoard({ scores: put(board.scores, a.side, value) });
@@ -195,7 +197,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
     case 'setFormat': {
       const next = findFormat(s.game, a.format);
       if (!next || next.id === board.format) return s;
-      // Kartu yang sudah dipilih dipertahankan; skor dan game wins mulai dari awal.
+      // Chosen cards are kept; the score and game wins start over.
       return { ...withBoard({ ...newBoard(next), characters: board.characters, battlefields: board.battlefields }), gameWins: fill(0) };
     }
     case 'setName': {
