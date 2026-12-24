@@ -1,0 +1,24 @@
+import { createRoot } from 'react-dom/client';
+import '@fontsource/barlow/400.css';
+import '@fontsource/barlow/600.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import './style.css';
+import { isGame } from '../../shared/game.ts';
+import { Overlay } from './Overlay.tsx';
+import { Score } from './Score.tsx';
+import { Control } from './Control.tsx';
+import { Home } from './Home.tsx';
+
+function Page() {
+  const [page, arg] = location.pathname.split('/').filter(Boolean);
+  if (page === 'overlay') return <Overlay show={arg === 'spotlight' || arg === 'scoreboard' ? arg : 'all'} />;
+  if (page === 'control') return <Control />;
+  if (page === 'score' && isGame(arg)) return <Score game={arg} />;
+  return <Home />;
+}
+
+const page = location.pathname.split('/')[1];
+document.documentElement.dataset.page = page || 'home';
+document.title = { overlay: 'Overlay', control: 'Operator', score: 'Skor' }[page] ?? 'Stream Overlay';
+createRoot(document.getElementById('root')!).render(<Page />);

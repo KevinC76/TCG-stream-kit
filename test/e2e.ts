@@ -1,0 +1,145 @@
+/** Uji browser: operator, dua HP, dan overlay. Butuh Google Chrome, `npm run build`, dan data kartu. */
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium, type Page } from 'playwright';
+
+const root = join(import.meta.dirname, '..');
+const shots = process.env.SHOTS ?? join(tmpdir(), 'overlay-shots');
+mkdirSync(shots, { recursive: true });
+const data = mkdtempSync(join(tmpdir(), 'overlay-e2e-'));
+for (const d of ['cards', 'cache', 'legends']) symlinkSync(join(root, 'data', d), join(data, d), 'junction');
+const base = 'http://localhost:3199';
+
+let server!: ChildProcess;
+async function boot() {
+  server = spawn('node', ['server/index.ts'], { cwd: root, env: { ...process.env, PORT: '3199', OVERLAY_DATA: data, OVERLAY_PIN: '424242' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  for (let i = 0; i < 50; i++) { try { await fetch(`${base}/api/info`); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
+  throw new Error('server tidak hidup');
+}
+const step = (s: string) => console.log('ok ', s);
+
+await boot();
+const browser = await chromium.launch({ channel: 'chrome' });
+const errors: string[] = [];
+const open = async (path: string, width: number, height: number, touch = false): Promise<Page> => {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(8000);
+  p.on('pageerror', (e) => errors.push(`${path}: ${e.message}`));
+  await p.goto(base + path);
+  return p;
+};
+const ovScore = (side: number, n: number) => overlay.locator(`.side-${side} .ov-score span`, { hasText: new RegExp(`^${n}$`) }).waitFor();
+const shotOverlay = async (name: string) => {
+  await overlay.waitForTimeout(700);
+  await overlay.evaluate(() => { document.documentElement.style.background = '#7d8a72'; });
+  await overlay.screenshot({ path: join(shots, name) });
+  await overlay.evaluate(() => { document.documentElement.style.background = ''; });
+};
+let overlay: Page;
+try {
+  let phoneA: Page, phoneB: Page, op: Page;
+  [overlay, phoneA, phoneB, op] = await Promise.all([open('/overlay', 1920, 1080), open('/score/riftbound', 390, 844, true), open('/score/riftbound', 844, 390, true), open('/control', 1280, 900)]);
+  assert.equal(await overlay.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgba(0, 0, 0, 0)');
+  step('overlay transparan');
+
+  await op.getByLabel('PIN').fill('424242');
+  await op.getByRole('button', { name: 'Masuk' }).click();
+  const panel = (i: number) => op.locator('.player').nth(i);
+  const name = async (i: number, v: string) => { const f = panel(i).getByLabel(`Nama pemain ${i + 1}`); await f.fill(v); await f.press('Enter'); };
+  await name(0, 'Budi');
+  await name(1, 'Maximilian Hartanto Wijaya');
+  await op.getByLabel('Nama event').fill('Friday Night Riftbound');
+  await op.getByLabel('Nama event').press('Enter');
+  const pick = async (i: number, slot: number, q: string) => {
+    await panel(i).locator('.slot').nth(slot).getByRole('button', { name: /^(Pilih|Ganti)$/ }).click();
+    const d = op.getByRole('dialog');
+    await d.getByRole('searchbox').fill(q);
+    await d.locator('.cards li').filter({ hasText: new RegExp(q, 'i') }).first().locator('button').first().click();
+    await d.waitFor({ state: 'hidden' });
+  };
+  await pick(0, 0, 'Bounty Hunter');
+  await pick(1, 0, 'Curator');
+  await pick(0, 1, 'Altar');
+  await pick(1, 1, 'Aspirant');
+  await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).tap();
+  await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).tap();
+  await phoneB.getByRole('button', { name: /Tambah 1, Maximilian/ }).tap();
+  await Promise.all([ovScore(0, 2), ovScore(1, 1)]);
+  step('dua HP mengubah overlay');
+
+  const rounds = panel(1).getByLabel('Round wins', { exact: true });
+  await rounds.fill('3');
+  await rounds.press('Enter');
+  await overlay.locator('.ov-rounds b', { hasText: '3' }).waitFor();
+  step('round wins diatur manual');
+
+  await op.locator('.panel > .gallery').getByRole('searchbox').fill('Bewitching');
+  // Klik pertama yang mungkin harus sudah berupa hasil pencarian baru, bukan hasil lama.
+  await op.locator('.panel > .gallery .cards li button').first().click();
+  await overlay.locator('.ov-spot.in img').waitFor();
+  await op.getByText(/(Bewitching Spirit|Ahri - Inquisitive): sedang tampil/).waitFor();
+  await panel(0).getByRole('button', { name: 'Menang game', exact: true }).click();
+  await overlay.locator('.ov-pips b.on').waitFor();
+  await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).tap();
+  await ovScore(0, 1);
+  await shotOverlay('riftbound.png');
+  await op.screenshot({ path: join(shots, 'control.png'), fullPage: true });
+  await phoneA.screenshot({ path: join(shots, 'phone.png') });
+  await phoneB.screenshot({ path: join(shots, 'phone-landscape.png') });
+  step('spotlight dan game wins');
+
+  server.kill('SIGTERM');
+  await phoneA.getByText('Koneksi terputus').waitFor();
+  assert.ok(await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).isDisabled());
+  await overlay.locator('.ov-plate').first().waitFor();
+  await boot();
+  await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).tap();
+  await ovScore(0, 2);
+  await op.getByText('Tersambung', { exact: true }).waitFor();
+  await panel(0).getByRole('button', { name: '−1' }).click();
+  await ovScore(0, 1);
+  step('server restart: skor bertahan, semua tersambung lagi, operator tetap masuk');
+
+  if (process.platform !== 'win32') {
+    server.kill('SIGSTOP'); // jaringan membisu tanpa menutup koneksi, seperti Wi-Fi putus
+    await phoneA.getByText('Koneksi terputus').waitFor({ timeout: 13_000 });
+    server.kill('SIGCONT');
+    await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).tap();
+    await ovScore(0, 2);
+    step('jaringan membisu terdeteksi lalu pulih');
+  }
+
+  await op.getByRole('button', { name: 'Flesh and Blood' }).click();
+  await phoneA.getByText('Meja sedang memainkan Flesh and Blood').waitFor();
+  await phoneA.getByRole('link', { name: 'Buka skor Flesh and Blood' }).tap();
+  await phoneA.getByRole('button', { name: '−5' }).first().tap();
+  await ovScore(0, 35);
+  await ovScore(1, 40);
+  await pick(0, 0, 'Bravo');
+  await pick(1, 0, 'Arakni');
+  await shotOverlay('fab.png');
+  await phoneA.screenshot({ path: join(shots, 'phone-fab.png') });
+  step('FAB mulai dari 40');
+
+  await op.getByRole('button', { name: 'Duel Masters' }).click();
+  await ovScore(0, 5);
+  await op.getByRole('button', { name: 'Magic: The Gathering' }).click();
+  await ovScore(0, 20);
+  await op.locator('.control[data-game=mtg]').waitFor();
+  await op.locator('.panel > .gallery').getByRole('searchbox').fill('Sol Ring');
+  await op.locator('.panel > .gallery .cards li').filter({ hasText: /^Sol Ring/ }).locator('button').first().click();
+  await overlay.locator('.ov-spot.in img').waitFor({ timeout: 15_000 });
+  await shotOverlay('mtg.png');
+  step('MTG: pencarian Scryfall dan spotlight');
+  assert.deepEqual(errors, []);
+  step('tanpa error JavaScript');
+} finally {
+  await browser.close();
+  server.kill('SIGCONT');
+  server.kill();
+  rmSync(data, { recursive: true, force: true });
+}
