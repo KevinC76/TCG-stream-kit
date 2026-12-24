@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GAMES, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
 import { useMatch } from './useMatch.ts';
 
@@ -68,23 +68,27 @@ function Picture({ src, className }: { src: string; className?: string }) {
   return broken ? null : <img className={className} src={src} alt="" onError={() => setBroken(true)} />;
 }
 
-const backUrl = (game: GameId) => `/img/back/${game}`;
-const Back = ({ game }: { game: GameId }) => <div className="ov-back"><Picture src={backUrl(game)} /></div>;
+/** Nomor versi berubah saat ada upload, supaya belakang kartu baru langsung dipakai. */
+const Library = createContext(0);
+const useBack = (game: GameId) => `/img/back/${game}?v=${useContext(Library)}`;
+const Back = ({ src }: { src: string }) => <div className="ov-back"><Picture key={src} src={src} /></div>;
 
 function Portrait({ card, game }: { card: CardRef | null; game: GameId }) {
+  const back = useBack(game);
   const src = card ? card.cutout ?? card.image : null;
   return (
-    <Flip id={src ? `${card!.id}|${src}` : `back|${game}`} src={src ?? backUrl(game)} className="ov-portrait">
-      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture src={src} /></div> : <Back game={game} />}
+    <Flip id={src ? `${card!.id}|${src}` : back} src={src ?? back} className="ov-portrait">
+      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture src={src} /></div> : <Back src={back} />}
     </Flip>
   );
 }
 
 function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
+  const back = useBack(game);
   const src = card?.image ?? null;
   return (
-    <Flip id={card ? `${card.id}|${src}` : 'back'} src={src ?? backUrl(game)} className="ov-field">
-      {src ? <Picture src={src} /> : <Back game={game} />}
+    <Flip id={card ? `${card.id}|${src}` : back} src={src ?? back} className="ov-field">
+      {src ? <Picture src={src} /> : <Back src={back} />}
       <p>{card?.name ?? 'Battlefield'}</p>
     </Flip>
   );
@@ -117,24 +121,26 @@ const Pips = ({ won, of }: { won: number; of: number }) => <i className="ov-pips
 
 function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotlight']) {
   const open = mode === 'show' && card !== null;
+  const back = useBack(game);
   const src = open ? card.image : null;
   return (
     <div className={`ov-spot ${mode === 'off' ? 'off' : ''} ${open ? 'in' : ''}`}>
-      <Flip id={open ? `${card.id}|${src}` : `back|${game}`} src={open ? src : backUrl(game)} className="ov-spot-card">
-        {open ? (src ? <Picture src={src} /> : <p>{card.name}</p>) : <Back game={game} />}
+      <Flip id={open ? `${card.id}|${src}` : back} src={open ? src : back} className="ov-spot-card">
+        {open ? (src ? <Picture src={src} /> : <p>{card.name}</p>) : <Back src={back} />}
       </Flip>
     </div>
   );
 }
 
 export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) {
-  const { state } = useMatch();
+  const { state, library } = useMatch();
   const stage = useStage();
   if (!state) return null; // jangan pernah menampilkan pesan error di stream
   const g = GAMES[state.game];
   const { board, format, sides } = table(state);
   const duel = sides === 2;
   return (
+    <Library.Provider value={library}>
     <div className={`ov show-${show} ${duel ? 'duel' : 'multi'}`} data-game={state.game} style={stage}>
       {show !== 'spotlight' && (
         <>
@@ -154,5 +160,6 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
       )}
       {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
     </div>
+    </Library.Provider>
   );
 }

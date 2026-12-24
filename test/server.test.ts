@@ -145,3 +145,52 @@ test('ketukan beruntun digabung, dan flush menyimpan yang terakhir', async (t) =
   await store.flush();
   assert.equal(new Store(dir).state.boards.riftbound.scores[0], 30);
 });
+
+const send = (host: string, fields: Record<string, string>, bytes = PNG) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.append(k, v);
+  f.append('file', new Blob([new Uint8Array(bytes)]), 'gambar.png');
+  return fetch(`http://${host}/api/upload`, { method: 'POST', body: f, headers: { 'x-pin': PIN } });
+};
+
+test('upload bersamaan dari dua laptop: semua tersimpan, tidak ada yang bentrok', async (t) => {
+  const { host, dir } = await start(t);
+  const other = await client(host);
+  const cards = await Promise.all(Array.from({ length: 20 }, async (_, i) => (await send(host, { game: 'fab', kind: 'card', name: `Kartu ${i}` })).json()));
+  assert.equal(new Set(cards.map((c) => c.id)).size, 20);
+  assert.equal(new Set(cards.map((c) => c.image)).size, 20);
+  assert.deepEqual(await Promise.all(cards.map(async (c) => (await fetch(`http://${host}${c.image}`)).status)), Array(20).fill(200));
+  assert.equal((await (await fetch(`http://${host}/api/cards/fab?q=kartu`)).json()).length, 20);
+  assert.ok((await other.until((m) => m.library > 0)).library, 'laptop lain diberi tahu');
+  assert.deepEqual(readdirSync(join(dir, 'tmp')), []);
+  other.close();
+});
+
+test('dua logo bersamaan: semua layar sepakat pada satu logo yang bisa dibuka', async (t) => {
+  const { host } = await start(t);
+  const [a, b] = await Promise.all([client(host), client(host)]);
+  const urls = await Promise.all([1, 2].map(async () => (await (await send(host, { kind: 'logo' })).json()).url));
+  assert.notEqual(urls[0], urls[1]);
+  const last = async (c: typeof a) => { await c.until((m) => m.state?.logo); return (await c.until((m) => m.state?.logo)).state.logo; };
+  const [la, lb] = [await last(a), await last(b)];
+  assert.equal(la, lb);
+  assert.ok(urls.includes(la));
+  assert.equal((await fetch(`http://${host}${la}`)).status, 200);
+  a.close(); b.close();
+});
+
+test('upload rusak tidak menghentikan upload berikutnya', async (t) => {
+  const { host } = await start(t);
+  const [bad, good] = await Promise.all([send(host, { kind: 'logo' }, Buffer.from('bukan gambar')), send(host, { kind: 'logo' })]);
+  assert.deepEqual([bad.status, good.status], [400, 200]);
+});
+
+test('dua operator menekan + round wins bersamaan: keduanya terhitung', async (t) => {
+  const { host } = await start(t);
+  const [a, b] = await Promise.all([client(host), client(host)]);
+  for (const c of [a, b]) { c.send({ type: 'auth', pin: PIN }); await c.until((m) => m.type === 'auth'); }
+  for (const c of [a, b]) c.send({ type: 'action', action: { type: 'addWins', field: 'roundWins', side: 0, delta: 1 } });
+  await a.until((m) => m.state?.roundWins[0] === 2);
+  await b.until((m) => m.state?.roundWins[0] === 2);
+  a.close(); b.close();
+});

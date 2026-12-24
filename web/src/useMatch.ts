@@ -8,6 +8,7 @@ const SILENCE_MS = 10_000;
 export function useMatch() {
   const [state, setState] = useState<MatchState | null>(null);
   const [canUndo, setCanUndo] = useState(false);
+  const [library, setLibrary] = useState(0);
   const [online, setOnline] = useState(false);
   const [operator, setOperator] = useState(false);
   const [message, setMessage] = useState('');
@@ -19,6 +20,8 @@ export function useMatch() {
     let retry = 0;
     let timer: ReturnType<typeof setTimeout>;
     let watchdog: ReturnType<typeof setTimeout>;
+    let heard = 0;
+    let drop = () => {};
 
     const connect = () => {
       const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -35,7 +38,8 @@ export function useMatch() {
         timer = setTimeout(connect, Math.min(4000, 400 * 2 ** retry++));
       };
       // Wi-Fi yang putus sering tidak memicu event close, jadi keheningan dianggap putus.
-      const feed = () => { clearTimeout(watchdog); watchdog = setTimeout(end, SILENCE_MS); };
+      drop = end;
+      const feed = () => { heard = Date.now(); clearTimeout(watchdog); watchdog = setTimeout(end, SILENCE_MS); };
       feed();
       ws.onopen = () => {
         retry = 0;
@@ -49,7 +53,7 @@ export function useMatch() {
         if (ended) return;
         feed();
         const m = JSON.parse(e.data) as ServerMessage;
-        if (m.type === 'state') { setState(m.state); setCanUndo(m.canUndo); setOnline(true); }
+        if (m.type === 'state') { setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setOnline(true); }
         if (m.type === 'error') setMessage(m.message);
         if (m.type === 'auth') {
           setOperator(m.ok);
@@ -60,7 +64,20 @@ export function useMatch() {
       };
     };
     connect();
-    return () => { stopped = true; clearTimeout(timer); clearTimeout(watchdog); socket.current?.close(); };
+    // Laptop yang baru bangun atau tab yang baru dibuka lagi tidak menunggu; langsung cek dan sambung ulang.
+    const wake = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - heard > 6000) { retry = 0; drop(); }
+    };
+    document.addEventListener('visibilitychange', wake);
+    addEventListener('online', wake);
+    addEventListener('pageshow', wake);
+    return () => {
+      document.removeEventListener('visibilitychange', wake);
+      removeEventListener('online', wake);
+      removeEventListener('pageshow', wake);
+      stopped = true; clearTimeout(timer); clearTimeout(watchdog); socket.current?.close();
+    };
   }, []);
 
   const send = useCallback((m: ClientMessage) => {
@@ -71,7 +88,7 @@ export function useMatch() {
   const undo = useCallback(() => send({ type: 'undo' }), [send]);
   const login = useCallback((pin: string) => { triedPin.current = pin; send({ type: 'auth', pin }); }, [send]);
 
-  return { state, canUndo, online, operator, message, act, undo, login };
+  return { state, library, canUndo, online, operator, message, act, undo, login };
 }
 
 export async function upload(fields: Record<string, string>, file: File) {

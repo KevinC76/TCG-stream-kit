@@ -46,6 +46,7 @@ Pakai dua Browser source, bukan `/overlay`:
 
 ## Saat pertandingan
 
+- `/control` boleh dibuka di beberapa laptop sekaligus. Perubahan dan upload dari satu laptop langsung muncul di laptop lain.
 - **Format** dipilih di bagian Pertandingan. Mengganti format mengembalikan skor dan game wins ke awal.
 - Di Flesh and Blood dan Magic, tahan + atau − di HP untuk mengubah 5 sekaligus.
 - Kartu yang tidak ditampilkan terlihat tertutup. Pakai **Hilangkan dari overlay** bila kartunya mengganggu.

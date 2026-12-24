@@ -58,6 +58,10 @@ export type Action =
   | { type: 'setText'; field: 'eventName' | 'roundLabel'; value: string }
   | { type: 'setNumber'; field: 'winsNeeded' | 'target' | 'start' | 'players'; value: number }
   | { type: 'setWins'; field: 'gameWins' | 'roundWins'; side: number; value: number }
+  /** Dipakai tombol − dan +, supaya dua operator yang menekan bersamaan tidak saling menimpa. */
+  | { type: 'addWins'; field: 'gameWins' | 'roundWins'; side: number; delta: 1 | -1 }
+  /** Mengganti gambar kartu yang sedang dipakai setelah ada upload baru. */
+  | { type: 'refreshCard'; game: GameId; card: CardRef }
   | { type: 'setCard'; slot: 'characters' | 'battlefields'; seat: number; card: CardRef | null }
   | { type: 'winGame'; side: number }
   | { type: 'winRound'; side: number }
@@ -202,6 +206,22 @@ export function reduce(s: MatchState, a: Action): MatchState {
       if (a.field === 'gameWins') return { ...s, gameWins: put(s.gameWins, a.side, clamp(a.value, 0, board.winsNeeded)) };
       if (a.field === 'roundWins') return { ...s, roundWins: put(s.roundWins, a.side, clamp(a.value, 0, 99)) };
       return s;
+    case 'addWins':
+      if (!['gameWins', 'roundWins'].includes(a.field) || !isSide(a.side) || Math.abs(a.delta) !== 1) return s;
+      return reduce(s, { type: 'setWins', field: a.field, side: a.side, value: s[a.field][a.side] + a.delta });
+    case 'refreshCard': {
+      const card = cleanCard(a.card);
+      if (!card || !isGame(a.game)) return s;
+      const swap = (c: CardRef | null) => (c?.id === card.id ? card : c);
+      const b = s.boards[a.game];
+      const used = [...b.characters, ...b.battlefields, a.game === s.game ? s.spotlight.card : null].some((c) => c?.id === card.id);
+      if (!used) return s;
+      return {
+        ...s,
+        boards: { ...s.boards, [a.game]: { ...b, characters: b.characters.map(swap), battlefields: b.battlefields.map(swap) } },
+        spotlight: a.game === s.game ? { ...s.spotlight, card: swap(s.spotlight.card) } : s.spotlight,
+      };
+    }
     case 'setCard':
       if (!isSeat(a.seat) || !['characters', 'battlefields'].includes(a.slot)) return s;
       return withBoard({ [a.slot]: put(board[a.slot], a.seat, cleanCard(a.card)) });
@@ -243,7 +263,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
 
 export type ClientMessage = { type: 'auth'; pin: string } | { type: 'undo' } | { type: 'action'; action: Action };
 export type ServerMessage =
-  | { type: 'state'; state: MatchState; canUndo: boolean }
+  | { type: 'state'; state: MatchState; canUndo: boolean; library: number }
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
   | { type: 'heartbeat' };

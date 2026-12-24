@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CardRef, GameId } from '../shared/game.ts';
 
@@ -26,12 +27,14 @@ export class Cards {
   private uploads: Upload[];
   private remote = new Map<string, CatalogCard>();
   private pending = new Map<string, Promise<string | null>>();
+  private uploadQueue: Promise<unknown> = Promise.resolve();
   private scryfallQueue: Promise<unknown> = Promise.resolve();
   readonly dir: string;
 
   constructor(dir: string) {
     this.dir = dir;
-    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs']) mkdirSync(join(dir, d), { recursive: true });
+    rmSync(join(dir, 'tmp'), { recursive: true, force: true }); // sisa upload yang terputus
+    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
     for (const game of ['riftbound', 'fab', 'duel-masters'] as const) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
@@ -143,29 +146,49 @@ export class Cards {
     return `${name}.${ext}`;
   }
 
-  /** `replaces` = ID kartu katalog yang gambarnya diganti; tanpa itu dibuat kartu baru. */
-  addUpload(game: GameId, kind: CardKind, name: string, bytes: Buffer, replaces?: string) {
+  /** Berubah setiap ada upload, supaya semua layar memuat ulang galeri dan belakang kartu. */
+  get library() { return this.uploads.reduce((max, u) => Math.max(max, u.version), 0); }
+
+  /**
+   * Upload dari beberapa perangkat diproses satu per satu. File masuk ke folder sementara dengan
+   * nama acak, diperiksa, lalu dipindahkan sekaligus, sehingga tidak ada file setengah jadi atau bentrok.
+   */
+  private inQueue<T>(job: () => Promise<T>): Promise<T> {
+    const result = this.uploadQueue.then(job);
+    this.uploadQueue = result.catch(() => {});
+    return result;
+  }
+
+  private async place(bytes: Buffer, prefix: string) {
     const ext = sniff(bytes);
     if (!ext) throw new Error('File harus berupa PNG, JPG, atau WebP.');
-    const target = replaces ? this.catalogs.get(game)?.find((c) => c.id === replaces) ?? this.uploads.find((u) => u.id === replaces && u.game === game) : undefined;
-    if (replaces && !target) throw new Error('Kartu yang mau diganti tidak ditemukan.');
-    const version = Date.now();
-    const id = kind === 'back' ? `upload-back-${game}` : replaces ?? `upload-${version}`;
-    const file = `${key(`${game}:${id}`)}-${version}.${ext}`;
-    writeFileSync(join(this.dir, 'uploads', file), bytes);
-    const entry: Upload = { id, game, name: target?.name ?? name, kind: target?.kind ?? kind, file, version };
-    this.uploads = [...this.uploads.filter((u) => !(u.id === id && u.game === game)), entry];
-    writeFileSync(join(this.dir, 'uploads', 'index.json'), JSON.stringify(this.uploads, null, 2));
-    const base = this.catalogs.get(game)?.find((c) => c.id === id);
-    return this.toRef(game, base ?? { id, name: entry.name, kind: entry.kind, detail: 'Upload toko', source: null });
+    const file = `${prefix}-${randomUUID()}.${ext}`;
+    const staged = join(this.dir, 'tmp', file);
+    await writeFile(staged, bytes);
+    await moveFile(staged, join(this.dir, 'uploads', file));
+    return file;
+  }
+
+  /** `replaces` = ID kartu katalog yang gambarnya diganti; tanpa itu dibuat kartu baru. */
+  addUpload(game: GameId, kind: CardKind, name: string, bytes: Buffer, replaces?: string) {
+    return this.inQueue(async () => {
+      const base = replaces ? this.catalogs.get(game)?.find((c) => c.id === replaces) : undefined;
+      const target = base ?? (replaces ? this.uploads.find((u) => u.id === replaces && u.game === game) : undefined);
+      if (replaces && !target) throw new Error('Kartu yang mau diganti tidak ditemukan.');
+      const file = await this.place(bytes, kind === 'back' ? 'back' : 'card');
+      const id = kind === 'back' ? `upload-back-${game}` : replaces ?? `upload-${randomUUID()}`;
+      const entry: Upload = { id, game, name: target?.name ?? name, kind: target?.kind ?? kind, file, version: Math.max(Date.now(), this.library + 1) };
+      const next = [...this.uploads.filter((u) => !(u.id === id && u.game === game)), entry];
+      const staged = join(this.dir, 'tmp', `index-${randomUUID()}.json`);
+      await writeFile(staged, JSON.stringify(next, null, 2));
+      await moveFile(staged, join(this.dir, 'uploads', 'index.json'));
+      this.uploads = next;
+      return this.toRef(game, base ?? { id, name: entry.name, kind: entry.kind, detail: 'Upload toko', source: null });
+    });
   }
 
   addLogo(bytes: Buffer) {
-    const ext = sniff(bytes);
-    if (!ext) throw new Error('Logo harus berupa PNG, JPG, atau WebP.');
-    const version = Date.now();
-    writeFileSync(join(this.dir, 'uploads', `logo-${version}.${ext}`), bytes);
-    return `/img/uploads/logo-${version}.${ext}`;
+    return this.inQueue(async () => `/img/uploads/${await this.place(bytes, 'logo')}`);
   }
 
   /** Gambar belakang kartu: upload toko lebih dulu, lalu hasil impor. */
@@ -187,6 +210,16 @@ function smallSource(source: string) {
   else if (url.hostname === 'static.wikia.nocookie.net') url.pathname += '/revision/latest/scale-to-width-down/240';
   else url.pathname = url.pathname.replace('/large/', '/small/');
   return url.href;
+}
+
+/** Di Windows, antivirus bisa mengunci file baru sesaat sehingga rename gagal. */
+export async function moveFile(from: string, to: string) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await rename(from, to); } catch (err) {
+      if (attempt === 6) throw err;
+      await new Promise((r) => setTimeout(r, 50 * attempt));
+    }
+  }
 }
 
 export const cutoutName = (id: string) => `${key(id)}.webp`;

@@ -51,8 +51,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
-  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo });
-  store.onChange(() => { const m = stateMessage(); for (const ws of clients) send(ws, m); });
+  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library });
+  const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
+  store.onChange(broadcast);
 
   const alive = new WeakSet<WebSocket>();
   const heartbeat = setInterval(() => {
@@ -115,13 +116,21 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     const bytes = await file.toBuffer(); // melempar 413 bila melewati batas
     const field = (n: string) => { const f = file.fields[n]; return f && !Array.isArray(f) && f.type === 'field' ? String(f.value) : ''; };
     try {
-      if (field('kind') === 'logo') return { url: cards.addLogo(bytes) };
+      if (field('kind') === 'logo') {
+        // Logo langsung dipasang di sini, jadi tidak bergantung pada pesan kedua dari browser.
+        const url = await cards.addLogo(bytes);
+        store.dispatch({ type: 'setLogo', url });
+        return { url };
+      }
       const game = field('game');
       const kind = field('kind');
       const name = field('name').trim().slice(0, 120);
       if (!isGame(game) || !['character', 'battlefield', 'card', 'back'].includes(kind)) throw new Error('Tujuan upload tidak valid.');
       if (!name) throw new Error('Nama kartu wajib diisi.');
-      return cards.addUpload(game, kind as CardKind, name, bytes, field('replaces') || undefined);
+      const card = await cards.addUpload(game, kind as CardKind, name, bytes, field('replaces') || undefined);
+      store.dispatch({ type: 'refreshCard', game, card });
+      broadcast();
+      return card;
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }

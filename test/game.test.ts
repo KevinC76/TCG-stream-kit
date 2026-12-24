@@ -100,3 +100,11 @@ test('state dari versi dua pemain tetap terbaca', () => {
     boards: { fab: { scores: [31, 12], start: 40, characters: [card, null], battlefields: [null, null] } } });
   assert.deepEqual([s.names.length, s.boards.fab.scores[1], s.boards.fab.characters[0]?.name, s.boards.fab.format, s.spotlight.mode], [4, 12, 'Annie', 'cc', 'back']);
 });
+
+test('gambar yang diganti langsung dipakai kartu yang sedang tampil', () => {
+  const s = run({ type: 'setCard', slot: 'characters', seat: 0, card }, { type: 'spotlight', card });
+  const next = reduce(s, { type: 'refreshCard', game: 'riftbound', card: { ...card, image: '/img/uploads/baru.png' } });
+  assert.equal(next.boards.riftbound.characters[0]?.image, '/img/uploads/baru.png');
+  assert.equal(next.spotlight.card?.image, '/img/uploads/baru.png');
+  assert.equal(reduce(s, { type: 'refreshCard', game: 'fab', card }), s);
+});

@@ -169,6 +169,27 @@ try {
   await phoneA.screenshot({ path: join(shots, 'phone-4.png') });
   step('Commander: empat pemain di overlay dan HP');
 
+  const op2 = await open('/control', 1366, 768);
+  await op2.getByLabel('PIN').fill('424242');
+  await op2.getByRole('button', { name: 'Masuk' }).click();
+  await op2.getByLabel('Nama event').fill('Dari laptop 2');
+  await op2.getByLabel('Nama event').press('Enter');
+  await op.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'Dari laptop 2'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const logo = { name: 'logo.png', mimeType: 'image/png', buffer: png };
+  await Promise.all([op.getByLabel('Logo toko').setInputFiles(logo), op2.getByLabel('Logo toko').setInputFiles(logo)]);
+  await Promise.all([op, op2].map((p) => p.locator('.logo-now').waitFor()));
+  await op.waitForTimeout(400);
+  const logos = await Promise.all([op, op2, overlay].map((p) => p.locator('.logo-now, .ov-mid > img').getAttribute('src')));
+  assert.equal(new Set(logos).size, 1);
+  await op2.locator('.panel > .gallery').getByRole('searchbox').fill('Kartu Laptop');
+  await op.getByText('Upload gambar sendiri').click();
+  await op.getByLabel('Nama kartu baru').fill('Kartu Laptop Satu');
+  await op.getByLabel('File gambar').setInputFiles(logo);
+  await op.getByRole('button', { name: 'Upload gambar' }).click();
+  await op2.locator('.panel > .gallery .cards li', { hasText: 'Kartu Laptop Satu' }).waitFor();
+  step('dua laptop operator: isian, logo, dan galeri selalu sama');
+
   // Jendela yang bukan 16:9 tidak boleh menyisakan ruang kosong di kanan.
   await overlay.setViewportSize({ width: 1700, height: 700 });
   await overlay.waitForTimeout(200);
