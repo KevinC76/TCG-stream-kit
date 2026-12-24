@@ -52,6 +52,10 @@ Gambar kartu tidak disertakan di repo ini; tiap pengguna mengunduhnya dari sumbe
 
 `npm test` menguji aturan dan server. `npm run e2e` menguji lewat Google Chrome. `npm run typecheck` memeriksa tipe.
 
+## Lisensi
+
+Kode proyek ini berlisensi [MIT](LICENSE). Lisensi itu tidak mencakup nama game, data, gambar, dan artwork kartu, yang tetap milik pemegang haknya.
+
 ## Sumber data dan hak cipta
 
 Riftcodex (Riftbound), the-fab-cube (Flesh and Blood), Scryfall (MTG), Latepate64/duel-masters-json (Duel Masters, tanpa gambar).
