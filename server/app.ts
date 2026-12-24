@@ -1,5 +1,5 @@
 import { COLORS, parseColors } from '../shared/colors.ts';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { timingSafeEqual, createHash } from 'node:crypto';
@@ -27,6 +27,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   const store = new Store(opts.dataDir);
   const cards = new Cards(opts.dataDir);
   const clients = new Set<WebSocket>();
+  // Halaman yang masih terbuka dari versi lama memuat ulang dirinya bila nilai ini berubah.
+  const page = opts.distDir && join(opts.distDir, 'index.html');
+  const build = page && existsSync(page) ? createHash('sha1').update(readFileSync(page)).digest('hex').slice(0, 12) : '';
 
   // Batasi tebakan PIN per alamat IP.
   const fails = new Map<string, { count: number; until: number }>();
@@ -52,7 +55,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
-  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library });
+  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build });
   const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
   store.onChange(broadcast);
 
@@ -106,7 +109,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     const { game } = req.params;
     if (!isGame(game)) return reply.code(404).send({ error: 'Game tidak dikenal.' });
     const kind = (['character', 'battlefield', 'card'] as const).find((k) => k === req.query.kind) ?? null;
-    return cards.search(game, String(req.query.q ?? '').slice(0, 100), kind, parseColors(game, req.query.colors));
+    return cards.search(game, String(req.query.q ?? '').slice(0, 100), kind, parseColors(game, req.query.colors), () => reply.raw.destroyed);
   });
 
   app.post('/api/upload', async (req, reply) => {
@@ -114,7 +117,8 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     if (check !== 'ok') return reply.code(check === 'salah' ? 401 : 429).send({ error: 'PIN operator tidak valid.' });
     const file = await req.file();
     if (!file) return reply.code(400).send({ error: 'File belum dipilih.' });
-    const bytes = await file.toBuffer(); // melempar 413 bila melewati batas
+    const bytes = await file.toBuffer(); // biasanya melempar 413 bila melewati batas
+    if (file.file.truncated) return reply.code(413).send({ error: 'File terlalu besar.' });
     const field = (n: string) => { const f = file.fields[n]; return f && !Array.isArray(f) && f.type === 'field' ? String(f.value) : ''; };
     try {
       if (field('kind') === 'logo') {

@@ -132,3 +132,23 @@ test('logo: ditambah, tidak ganda, dihapus, dan logo versi lama tetap ada', () =
   assert.deepEqual(restore({ game: 'fab', logo: '/img/uploads/lama.png' }).logos, ['/img/uploads/lama.png']);
   assert.deepEqual(restore({ game: 'fab', logo: null }).logos, []);
 });
+
+test('skor yang diketik untuk game lain ditolak', () => {
+  const s = run({ type: 'setGame', game: 'mtg' });
+  assert.equal(reduce(s, { type: 'setScore', game: 'fab', side: 0, value: 7 }), s);
+  assert.equal(reduce(s, { type: 'setScore', game: 'mtg', side: 0, value: 7 }).boards.mtg.scores[0], 7);
+});
+
+test('game wins tidak pernah melebihi jumlah game yang dibutuhkan', () => {
+  const s = run({ type: 'winGame', side: 0 }, { type: 'winGame', side: 0 }, { type: 'setNumber', field: 'winsNeeded', value: 1 });
+  assert.equal(s.gameWins[0], 1);
+});
+
+test('kartu yang dihilangkan dari overlay tetap hilang di pertandingan baru', () => {
+  assert.equal(run({ type: 'spotlightMode', mode: 'off' }, { type: 'newMatch' }).spotlight.mode, 'off');
+  assert.equal(run({ type: 'spotlight', card }, { type: 'setGame', game: 'fab' }).spotlight.mode, 'back');
+});
+
+test('skor rusak di file lama diganti nilai awal', () => {
+  assert.deepEqual(restore({ game: 'fab', boards: { fab: { scores: ['12', -4, 5000] } } }).boards.fab.scores, [40, 0, 999, 40]);
+});

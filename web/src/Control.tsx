@@ -17,17 +17,21 @@ function Field({ label, value, onSave, number }: { label: string; value: string 
   const [draft, setDraft] = useState(String(value));
   const latest = useRef(value);
   latest.current = value;
-  useEffect(() => setDraft(String(value)), [value]);
+  const input = useRef<HTMLInputElement>(null);
+  const typing = useRef(false);
+  // Perubahan dari HP atau laptop lain tidak boleh menimpa isian yang sedang diketik.
+  useEffect(() => { if (!typing.current) setDraft(String(value)); }, [value]);
+  useEffect(() => { if (number && !typing.current && document.activeElement === input.current) input.current?.select(); }, [draft, number]);
   // Kalau kiriman hilang atau ditolak server, kolom kembali menampilkan nilai yang sebenarnya.
   const check = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(check.current), []);
-  const save = () => { if (draft !== String(value)) { if (number && !/^\d+$/.test(draft)) return setDraft(String(value)); onSave(draft); clearTimeout(check.current); check.current = setTimeout(() => setDraft(String(latest.current)), 1500); } };
+  const save = () => { typing.current = false; if (draft !== String(value)) { if (number && !/^\d+$/.test(draft)) return setDraft(String(value)); onSave(draft); clearTimeout(check.current); check.current = setTimeout(() => typing.current || setDraft(String(latest.current)), 1500); } };
   return (
     <label className="field"><span>{label}</span>
-      <input value={draft} inputMode={number ? 'numeric' : undefined} autoComplete="off" spellCheck={false} enterKeyHint="done"
+      <input ref={input} value={draft} inputMode={number ? 'numeric' : undefined} autoComplete="off" spellCheck={false} enterKeyHint="done"
         // Angka dan nama bawaan selalu diganti seluruhnya, jadi tidak perlu dihapus dulu.
         onFocus={(e) => { if (number || /^Pemain \d$/.test(draft)) e.target.select(); }}
-        onChange={(e) => { clearTimeout(check.current); setDraft(e.target.value); }} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+        onChange={(e) => { typing.current = true; clearTimeout(check.current); setDraft(e.target.value); }} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </label>
   );
 }
@@ -67,6 +71,7 @@ function useCards(game: GameId, kind: Kind, query: string, colors: string, versi
 function Uploader({ game, kind, replace, onDone }: { game: GameId; kind: Kind; replace: Found | null; onDone: (c: Found) => void }) {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   // Formulir ada di bawah galeri, jadi bisa di luar layar saat "Ganti gambar" ditekan.
@@ -75,17 +80,19 @@ function Uploader({ game, kind, replace, onDone }: { game: GameId; kind: Kind; r
     e.preventDefault();
     const f = file.current?.files?.[0];
     if (!f) return setError('Pilih file gambar dulu.');
+    if (busy) return;
+    setBusy(true);
     try {
       const card = await upload({ game, kind, name: replace?.name ?? name, ...(replace ? { replaces: replace.id } : {}) }, f);
       setName(''); setError(''); file.current!.value = '';
       onDone(card);
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
   return (
     <form ref={form} className="uploader" onSubmit={submit}>
       {replace ? <p>Ganti gambar <b>{replace.name}</b></p> : <input required placeholder="Nama kartu baru…" autoComplete="off" aria-label="Nama kartu baru" value={name} onChange={(e) => setName(e.target.value)} />}
       <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" aria-label="File gambar" />
-      <button className="btn">Upload gambar</button>
+      <button className="btn" disabled={busy}>{busy ? 'Mengupload…' : 'Upload gambar'}</button>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
   );
@@ -121,7 +128,7 @@ function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind
       <details open={editing} onToggle={(e) => { setEditing(e.currentTarget.open); if (!e.currentTarget.open) setReplace(null); }}>
         <summary>Upload gambar sendiri</summary>
         {game !== 'mtg' && !replace && <p className="hint">Isi nama untuk kartu baru, atau tekan "Ganti gambar" di bawah kartu yang sudah ada.</p>}
-        <Uploader key={replace?.id ?? 'new'} game={game} kind={kind} replace={replace} onDone={(c) => { if (replace) setEditing(false); setReplace(null); onPick(c); }} />
+        <Uploader key={replace?.id ?? 'new'} game={game} kind={kind} replace={replace} onDone={(c) => { if (replace) { setEditing(false); setReplace(null); } else onPick(c); }} />
       </details>
     </div>
   );
@@ -149,7 +156,7 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
     <section className="panel player" id={`p${side + 1}`}>
       {seatsOf(side).map((seat) => <Field key={seat} label={`Nama pemain ${seat + 1}`} value={s.names[seat]} onSave={(name) => m.act({ type: 'setName', seat, name })} />)}
       <div className="big-score">
-        <Field label={g.counter} number value={b.scores[side]} onSave={(v) => m.act({ type: 'setScore', side, value: Number(v) })} />
+        <Field label={g.counter} number value={b.scores[side]} onSave={(v) => m.act({ type: 'setScore', game: s.game, side, value: Number(v) })} />
         <div className={steps.length > 2 ? 'four' : ''}>{steps.map((d) => <button key={d} onClick={() => score(d)}>{d > 0 ? `+${d}` : `−${-d}`}</button>)}</div>
       </div>
       <Stepper label="Game wins" value={s.gameWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'gameWins', side, value })} onAdd={(delta) => m.act({ type: 'addWins', field: 'gameWins', side, delta })} />
@@ -239,6 +246,8 @@ export function Control() {
   const [logoError, setLogoError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (picking) { dialog.current?.showModal(); if (matchMedia('(pointer: fine)').matches) dialog.current?.querySelector<HTMLInputElement>('input[type=search]')?.focus(); } else dialog.current?.close(); }, [picking]);
+  // Laptop lain mengganti permainan: pilihan yang masih terbuka sudah tidak berlaku.
+  useEffect(() => { setPicking(null); setAsk(null); }, [s?.game, s && s.boards[s.game].format]);
   // Tetap tampilkan panel saat koneksi terputus sebentar; layar PIN hanya untuk yang belum pernah masuk.
   const [entered, setEntered] = useState(false);
   useEffect(() => { if (m.operator) setEntered(true); else if (m.online && m.message) setEntered(false); }, [m.operator, m.online, m.message]);
@@ -287,7 +296,7 @@ export function Control() {
       </header>
       <fieldset disabled={!m.operator}>
         <div className={`grid n${sides}`}>
-          {Array.from({ length: sides }, (_, side) => <PlayerPanel key={side} m={m} s={s} side={side} pick={setPicking} />)}
+          {Array.from({ length: sides }, (_, side) => <PlayerPanel key={`${s.game}-${side}`} m={m} s={s} side={side} pick={setPicking} />)}
           <section className="panel match" id="atur">
             <h2>Pertandingan</h2>
             <label className="field"><span>Format</span>

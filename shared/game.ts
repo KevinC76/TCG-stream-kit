@@ -56,7 +56,7 @@ export interface MatchState {
 
 export type Action =
   | { type: 'score'; game: GameId; side: number; delta: number }
-  | { type: 'setScore'; side: number; value: number }
+  | { type: 'setScore'; game: GameId; side: number; value: number }
   | { type: 'setGame'; game: GameId }
   | { type: 'setFormat'; format: string }
   | { type: 'setName'; seat: number; name: string }
@@ -86,7 +86,8 @@ const fill = <T>(value: T): T[] => Array<T>(MAX_SEATS).fill(value);
 const put = <T>(list: T[], i: number, value: T): T[] => list.map((v, n) => (n === i ? value : v));
 const defaultNames = () => ['Pemain 1', 'Pemain 2', 'Pemain 3', 'Pemain 4'];
 const noFields = (): Board['battlefields'] => Array.from({ length: MAX_SEATS }, () => Array(FIELDS).fill(null));
-const closed = (): MatchState['spotlight'] => ({ card: null, mode: 'back' });
+/** Kartu yang sengaja dihilangkan dari overlay tetap hilang. */
+const closed = (mode: SpotMode = 'back'): MatchState['spotlight'] => ({ card: null, mode: mode === 'off' ? 'off' : 'back' });
 
 function newBoard(f: Format): Board {
   return {
@@ -139,7 +140,7 @@ export function restore(saved: any): MatchState {
       format: fresh.format,
       players: clamp(num(old.players, fresh.players), 2, MAX_SEATS),
       start: num(old.start, fresh.start), target: num(old.target, fresh.target), winsNeeded: num(old.winsNeeded, fresh.winsNeeded),
-      scores: pad(old.scores, fresh.scores), characters: pad(old.characters, fresh.characters), 
+      scores: fresh.scores.map((d, i) => clamp(num(old.scores?.[i], d), 0, MAX_SCORE)), characters: pad(old.characters, fresh.characters), 
       // Versi lama hanya menyimpan satu battlefield per pemain.
       battlefields: fresh.battlefields.map((empty, i) => { const v = old.battlefields?.[i]; return pad(Array.isArray(v) ? v : [v], empty); }),
     };
@@ -187,10 +188,10 @@ export function reduce(s: MatchState, a: Action): MatchState {
       return value === board.scores[a.side] ? s : withBoard({ scores: put(board.scores, a.side, value) });
     }
     case 'setScore':
-      if (!isSide(a.side) || !isInt(a.value)) return s;
+      if (a.game !== s.game || !isSide(a.side) || !isInt(a.value)) return s;
       return withBoard({ scores: put(board.scores, a.side, clamp(a.value, 0, MAX_SCORE)) });
     case 'setGame':
-      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed() };
+      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed(s.spotlight.mode) };
     case 'setFormat': {
       const next = findFormat(s.game, a.format);
       if (!next || next.id === board.format) return s;
@@ -207,7 +208,10 @@ export function reduce(s: MatchState, a: Action): MatchState {
     }
     case 'setNumber':
       if (!isInt(a.value)) return s;
-      if (a.field === 'winsNeeded') return withBoard({ winsNeeded: clamp(a.value, 1, 5) });
+      if (a.field === 'winsNeeded') {
+        const winsNeeded = clamp(a.value, 1, 5);
+        return { ...withBoard({ winsNeeded }), gameWins: s.gameWins.map((n) => Math.min(n, winsNeeded)) };
+      }
       if (a.field === 'target') return withBoard({ target: clamp(a.value, 1, 99) });
       if (a.field === 'players' && !format.team) return withBoard({ players: clamp(a.value, 2, MAX_SEATS) });
       if (a.field === 'start' && s.game !== 'riftbound') return withBoard({ start: clamp(a.value, 1, MAX_SCORE) });
@@ -249,7 +253,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
     case 'newMatch':
       return {
         ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: noFields() }),
-        names: defaultNames(), gameWins: fill(0), roundWins: fill(0), spotlight: closed(),
+        names: defaultNames(), gameWins: fill(0), roundWins: fill(0), spotlight: closed(s.spotlight.mode),
       };
     case 'swapSides': {
       if (sides !== 2) return s;
@@ -280,7 +284,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
 
 export type ClientMessage = { type: 'auth'; pin: string } | { type: 'undo' } | { type: 'action'; action: Action };
 export type ServerMessage =
-  | { type: 'state'; state: MatchState; canUndo: boolean; library: number }
+  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string }
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
   | { type: 'heartbeat' };

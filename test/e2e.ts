@@ -137,13 +137,46 @@ try {
   await phoneA.getByText('Meja sedang memainkan Flesh and Blood').waitFor();
   await phoneA.getByRole('link', { name: 'Buka skor Flesh and Blood' }).tap();
   const minus = phoneA.getByRole('button', { name: 'Kurangi 1, Budi' });
-  await minus.dispatchEvent('pointerdown', { button: 0 });
+  const press = async (x = 0) => { const b = (await minus.boundingBox())!; await phoneA.mouse.move(b.x + b.width / 2 + x, b.y + b.height / 2); };
+  await press();
+  await phoneA.mouse.down();
   await phoneA.waitForTimeout(700);
-  await minus.dispatchEvent('pointerup');
-  await minus.dispatchEvent('click');
-  await ovScore(0, 35);
+  await phoneA.mouse.up();
+  await Promise.all([ovScore(0, 35), ovScore(1, 40)]);
   step('tahan tombol mengurangi tepat 5');
-  await ovScore(1, 40);
+
+  // Dua pemain menyentuh satu HP bersamaan, lalu satu jari ditahan dan digeser keluar tombol.
+  const cdp = await phoneA.context().newCDPSession(phoneA);
+  const at = async (label: string, id: number, dy = 0) => { const b = (await phoneA.getByRole('button', { name: label }).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 + dy, id }; };
+  const touch = (type: string, touchPoints: object[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints } as never);
+  const [one, two] = [await at('Kurangi 1, Budi', 1), await at('Kurangi 1, Maximilian', 2)];
+  await touch('touchStart', [one]);
+  await touch('touchStart', [one, two]);
+  await touch('touchEnd', [two]);
+  await touch('touchEnd', []);
+  await Promise.all([ovScore(0, 34), ovScore(1, 39)]);
+  await touch('touchStart', [one]);
+  await touch('touchMove', [{ ...one, x: one.x + 160 }]);
+  await phoneA.waitForTimeout(700);
+  await touch('touchEnd', []);
+  await phoneA.waitForTimeout(150);
+  await ovScore(0, 34);
+  await minus.press('Enter');
+  await ovScore(0, 33);
+  step('dua jari sekaligus terhitung, geser keluar membatalkan, keyboard tetap jalan');
+
+  // HP mengubah skor saat operator sedang mengetik.
+  const life = op.locator('.big-score input').first();
+  await life.click();
+  await life.pressSequentially('2');
+  await minus.tap();
+  await ovScore(0, 32);
+  await life.pressSequentially('5');
+  await life.press('Enter');
+  await ovScore(0, 25);
+  await op.getByRole('button', { name: 'Undo' }).click();
+  await ovScore(0, 32);
+  step('isian operator tidak ditimpa ketukan HP');
   await pick(0, 0, 'Bravo');
   await pick(1, 0, 'Arakni');
   await shotOverlay('fab.png');
@@ -171,6 +204,21 @@ try {
     await gallery.getByRole('button', { name: 'Hapus filter' }).click();
     step('filter warna MTG tanpa mengetik nama');
   }
+  // Satu gambar gagal dimuat tidak boleh mengosongkan kartu berikutnya.
+  const png2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const [bad, good] = await Promise.all(['Gagal', 'Bagus'].map(async (name) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries({ game: 'mtg', kind: 'card', name })) f.append(k, v);
+    f.append('file', new Blob([new Uint8Array(png2)]), 'a.png');
+    return (await fetch(`${base}/api/upload`, { method: 'POST', body: f, headers: { 'x-pin': '424242' } })).json();
+  }));
+  await overlay.route(`**${bad.image.split('?')[0]}*`, (route) => route.abort());
+  const pickCard = async (name: string) => { await op.locator('.panel > .gallery').getByRole('searchbox').fill(name); await op.locator('.panel > .gallery .cards').getByRole('button', { name }).click(); };
+  await pickCard('Gagal');
+  await overlay.locator('.ov-spot p', { hasText: 'Gagal' }).waitFor();
+  await pickCard('Bagus');
+  await overlay.locator(`.ov-spot img[src="${good.image}"]`).waitFor();
+  step('gambar gagal diganti nama kartu, kartu berikutnya tetap tampil');
   await op.getByRole('button', { name: 'Tutup kartu', exact: true }).last().click();
   await overlay.locator('.ov-spot:not(.in) .ov-back').waitFor();
   step('spotlight berbalik menjadi belakang kartu');

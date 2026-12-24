@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
-import { Store } from '../server/store.ts';
+import { Cards } from '../server/cards.ts';
+import { Store, loadPin } from '../server/store.ts';
 
 const PIN = '123456';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
@@ -205,4 +206,69 @@ test('filter warna: semua warna yang dipilih harus ada di kartu', async (t) => {
   assert.deepEqual(await names('colorless'), ['C']);
   assert.deepEqual(await names('ngawur'), ['A', 'B', 'C']);
   assert.equal((await fetch(`http://${host}/img/icon/riftbound/..%2f..%2fconfig`)).status, 404);
+});
+
+test('file data yang rusak tidak menghalangi server menyala', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  for (const d of ['cards', 'cache', 'uploads']) mkdirSync(join(dir, d));
+  for (const f of ['cards/fab.json', 'cache/mtg.json', 'uploads/index.json', 'config.json', 'state.json']) writeFileSync(join(dir, f), f === 'cards/fab.json' ? '' : '[{"id":');
+  const { host } = await start(t, dir);
+  assert.equal((await fetch(`http://${host}/api/cards/fab?q=a`)).status, 200);
+  const pin = process.env.OVERLAY_PIN;
+  delete process.env.OVERLAY_PIN;
+  assert.match(loadPin(dir), /^\d{6}$/);
+  if (pin) process.env.OVERLAY_PIN = pin;
+});
+
+test('undo: ketukan beruntun satu langkah, aksi kosong tidak dihitung, langkah operator tidak hilang', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  const store = new Store(dir);
+  t.after(async () => { await store.flush(); rmSync(dir, { recursive: true, force: true }); });
+  store.dispatch({ type: 'setName', seat: 0, name: 'Budi' });
+  store.dispatch({ type: 'resetScores' });
+  store.dispatch({ type: 'setNumber', field: 'target', value: 8 });
+  for (let i = 0; i < 300; i++) store.dispatch({ type: 'score', game: 'riftbound', side: i % 2, delta: 1 });
+  assert.equal(store.state.boards.riftbound.scores[0], 150);
+  let steps = 0;
+  while (store.canUndo) { store.undo(); steps++; }
+  assert.equal(store.state.names[0], 'Pemain 1');
+  assert.ok(steps <= 100);
+  for (let i = 0; i < 5; i++) store.dispatch({ type: 'score', game: 'riftbound', side: 0, delta: 1 });
+  store.undo();
+  assert.equal(store.state.boards.riftbound.scores[0], 0);
+});
+
+test('upload terpotong atau terlalu besar selalu ditolak', async (t) => {
+  const { host } = await start(t);
+  const half = await send(host, { kind: 'logo' }, PNG.subarray(0, 40));
+  assert.equal(half.status, 400);
+  assert.equal((await send(host, { kind: 'logo' }, Buffer.from([0xff, 0xd8, 0xff]))).status, 400);
+  const big = Buffer.concat([PNG, Buffer.alloc(12.6 * 1024 * 1024)]);
+  assert.deepEqual(await Promise.all([1, 2, 3].map(async () => (await send(host, { kind: 'logo' }, big)).status)), [413, 413, 413]);
+});
+
+test('Scryfall macet: pencarian yang ditinggalkan dilewati, lalu cache lokal langsung dipakai', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  mkdirSync(join(dir, 'cache'));
+  writeFileSync(join(dir, 'cache', 'mtg.json'), JSON.stringify([{ id: 'x', name: 'Sol Ring', kind: 'card', detail: '', source: null, colors: ['c'] }]));
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls++; await new Promise((r) => setTimeout(r, 100)); throw new Error('timeout'); }) as typeof fetch;
+  t.after(() => { globalThis.fetch = real; rmSync(dir, { recursive: true, force: true }); });
+  const cards = new Cards(dir);
+  const began = Date.now();
+  const results = await Promise.all(['so', 'sol', 'sol r', 'sol ri', 'sol ring'].map((q, i) => cards.search('mtg', q, 'card', [], () => i > 0 && i < 4)));
+  assert.equal(results[4][0].name, 'Sol Ring');
+  assert.equal(calls, 1);
+  assert.ok(Date.now() - began < 1500);
+});
+
+test('apostrof melengkung dari keyboard HP tetap menemukan kartu', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  mkdirSync(join(dir, 'cards'));
+  writeFileSync(join(dir, 'cards', 'fab.json'), JSON.stringify([{ id: 'a', name: "Aspirant's Climb", kind: 'card', detail: '', source: 'https://', colors: [] }]));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cards = new Cards(dir);
+  assert.equal(cards.thumbnail('fab', 'a'), null);
+  return cards.search('fab', 'aspirant’s', null).then((l) => assert.equal(l.length, 1));
 });

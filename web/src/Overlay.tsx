@@ -52,6 +52,8 @@ function Flip({ id, src, className, children }: { id: string; src: string | null
     if (id === face.id) { setClosing(false); return; }
     let timer: ReturnType<typeof setTimeout>;
     let cancelled = false;
+    // Bila pilihan berubah di tengah putaran, kartu lama tampil dulu sampai gambar baru siap.
+    setClosing(false);
     void preload(src).then(() => {
       if (cancelled) return;
       setClosing(true);
@@ -63,9 +65,9 @@ function Flip({ id, src, className, children }: { id: string; src: string | null
 }
 
 /** Gambar yang gagal dimuat tidak boleh menampilkan ikon rusak di stream. */
-function Picture({ src, className }: { src: string; className?: string }) {
+function Picture({ src, className, fallback = null }: { src: string; className?: string; fallback?: ReactNode }) {
   const [broken, setBroken] = useState(false);
-  return broken ? null : <img className={className} src={src} alt="" onError={() => setBroken(true)} />;
+  return broken ? fallback : <img className={className} src={src} alt="" onError={() => setBroken(true)} />;
 }
 
 /** Nomor versi berubah saat ada upload, supaya belakang kartu baru langsung dipakai. */
@@ -78,7 +80,7 @@ function Portrait({ card, game }: { card: CardRef | null; game: GameId }) {
   const src = card ? card.cutout ?? card.image : null;
   return (
     <Flip id={src ? `${card!.id}|${src}` : back} src={src ?? back} className="ov-portrait">
-      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture src={src} /></div> : <Back src={back} />}
+      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture key={src} src={src} fallback={<Back src={back} />} /></div> : <Back src={back} />}
     </Flip>
   );
 }
@@ -88,7 +90,7 @@ function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
   const src = card?.image ?? null;
   return (
     <Flip id={card ? `${card.id}|${src}` : back} src={src ?? back} className="ov-field">
-      {src ? <Picture src={src} /> : <Back src={back} />}
+      {src ? <Picture key={src} src={src} fallback={<Back src={back} />} /> : <Back src={back} />}
       {card && <p>{card.name}</p>}
     </Flip>
   );
@@ -111,7 +113,7 @@ function Player({ state, side }: { state: MatchState; side: number }) {
           {seats.length === 1 && t.character && <span>{board.characters[seats[0]]?.name ?? ''}</span>}
         </div>
         {multi && state.roundWins[side] > 0 && <b className="ov-wins">{state.roundWins[side]}<small>win</small></b>}
-        <Counter value={board.scores[side]} scope={`${state.game}|${board.format}`} />
+        <Counter value={board.scores[side]} scope={[state.game, board.format, ...names, state.gameWins, state.roundWins].join('|')} />
       </div>
     </section>
   );
@@ -126,7 +128,7 @@ function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotligh
   return (
     <div className={`ov-spot ${mode === 'off' ? 'off' : ''} ${open ? 'in' : ''}`}>
       <Flip id={open ? `${card.id}|${src}` : back} src={open ? src : back} className="ov-spot-card">
-        {open ? (src ? <Picture src={src} /> : <p>{card.name}</p>) : <Back src={back} />}
+        {open ? (src ? <Picture key={src} src={src} fallback={<p>{card.name}</p>} /> : <p>{card.name}</p>) : <Back src={back} />}
       </Flip>
     </div>
   );

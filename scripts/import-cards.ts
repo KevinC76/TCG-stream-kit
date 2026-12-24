@@ -1,6 +1,7 @@
 /** Mengunduh daftar kartu ke data/cards. `--images` juga menyimpan gambar legend, hero, dan battlefield. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readJson, writeAtomic } from '../server/files.ts';
 import { Cards, IMPORT_VERSION, USER_AGENT, cutoutName, sniff, type CatalogCard } from '../server/cards.ts';
 
 const dataDir = process.env.OVERLAY_DATA ?? join(import.meta.dirname, '..', 'data');
@@ -68,11 +69,15 @@ async function riftcodex(): Promise<RbRow[]> {
   }));
 }
 
+/** Game yang salah satu sumbernya gagal; dicoba lagi saat aplikasi dibuka berikutnya. */
+const partial = new Set<string>();
+
 async function riftbound(): Promise<CatalogCard[]> {
   const results = await Promise.allSettled([riftcodex(), officialGallery()]);
   const [codex, official] = results.map((r, i) => {
     if (r.status === 'fulfilled') return r.value;
     console.warn(`  Riftbound: ${['Riftcodex', 'galeri resmi'][i]} tidak tersedia (${r.reason.message})`);
+    partial.add('riftbound');
     return [];
   });
   const known = new Set(codex.map((c) => c.code));
@@ -91,6 +96,9 @@ async function riftbound(): Promise<CatalogCard[]> {
     else prev.card.name = name;
   }
   await icons('riftbound', riftboundIcons);
+  if (!best.size) return [];
+  // Satu sumber gagal: kartu yang sudah pernah diimpor tidak boleh hilang.
+  if (partial.has('riftbound')) for (const c of readJson<CatalogCard[]>(join(out, 'riftbound.json'), [])) if (!best.has(c.id)) best.set(c.id, { rank: 0, card: c });
   return [...best.values()].map((b) => b.card);
 }
 
@@ -176,13 +184,19 @@ async function backs() {
 
 const jobs = { riftbound, fab, 'duel-masters': duelMasters };
 let failed = false;
+const versionFile = join(out, 'versions.json');
+const versions = readJson<Record<string, string>>(versionFile, {});
 /** `npm run cards -- duel-masters` hanya memperbarui satu game. */
 const only = process.argv.slice(2).filter((a) => a in jobs);
 await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_ICONS), ...Object.entries(jobs).filter(([game]) => !only.length || only.includes(game)).map(async ([game, run]) => {
   try {
     const list = await run();
     if (!list.length) throw new Error('daftar kosong');
-    writeFileSync(join(out, `${game}.json`), JSON.stringify(list));
+    // Alamat gambar yang cacat di sumbernya dianggap belum ada gambar.
+    for (const c of list) if (c.source && !URL.canParse(c.source)) c.source = null;
+    writeAtomic(join(out, `${game}.json`), list);
+    if (partial.has(game)) failed = true;
+    else versions[game] = IMPORT_VERSION;
     const n = (k: string) => list.filter((c) => c.kind === k).length;
     console.log(`${game}: ${list.length} kartu, ${n('character')} legend/hero, ${n('battlefield')} battlefield`);
   } catch (err) {
@@ -190,8 +204,8 @@ await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_IC
     console.error(`${game} gagal, data lama tidak diubah:`, (err as Error).message);
   }
 })]);
-// Launcher mengimpor ulang bila versi ini berubah.
-if (!failed && !only.length) writeFileSync(join(out, 'version'), IMPORT_VERSION);
+// Launcher mengimpor ulang hanya game yang versinya belum terbaru.
+writeAtomic(versionFile, versions);
 
 if (process.argv.includes('--images')) {
   const cards = new Cards(dataDir);

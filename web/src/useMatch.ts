@@ -21,6 +21,7 @@ export function useMatch() {
     let timer: ReturnType<typeof setTimeout>;
     let watchdog: ReturnType<typeof setTimeout>;
     let heard = 0;
+    let build: string | null = null;
     let drop = () => {};
 
     const connect = () => {
@@ -53,7 +54,10 @@ export function useMatch() {
         if (ended) return;
         feed();
         const m = JSON.parse(e.data) as ServerMessage;
-        if (m.type === 'state') { setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setOnline(true); }
+        if (m.type === 'state') {
+          if (build !== null && m.build !== build) return location.reload();
+          build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setOnline(true);
+        }
         if (m.type === 'error') setMessage(m.message);
         if (m.type === 'auth') {
           setOperator(m.ok);
