@@ -37,13 +37,16 @@ a { color: var(--accent); }
 /* Skor di HP. Ukuran angka mengikuti jumlah digit supaya tidak pernah menimpa tombol. */
 .score { height: 100vh; height: 100dvh; display: grid; grid-template-rows: 1fr auto 1fr auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .score-half { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; padding: 14px 14px 12px; gap: 8px; }
-.score-half h2 { font-size: 1.75rem; text-align: center; overflow-wrap: anywhere; }
+.score-half h2 { position: relative; font-size: 1.75rem; text-align: center; overflow-wrap: anywhere; }
 .score-half small { display: block; font: 400 1rem 'Barlow', sans-serif; color: var(--dim); }
+.score-half h2 > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.recent { position: absolute; left: 50%; bottom: 0; min-width: 3.2em; padding: 1px 10px; border-radius: 6px; transform: translateX(-50%); background: var(--paper); color: var(--ink); font-size: 1.25rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .score-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; min-height: 0; }
 .score-row button { padding: 0; touch-action: none; -webkit-touch-callout: none; border: 0; border-radius: 10px; background: var(--ink-3); font: 600 4rem/1 var(--cond); color: var(--accent); }
 .score button:active:enabled { background: var(--accent); color: var(--on-accent); }
 .score-row output { place-self: center; font: 700 min(9rem, 20vh, calc(62vw / max(var(--digits), 1.6)))/1 var(--cond); font-variant-numeric: tabular-nums; }
 .score-status { padding: 6px; text-align: center; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.score-status.off { background: var(--paper); color: var(--ink); }
 .score .credit { padding: 4px; text-align: center; font-size: 12px; }
 .score.n3, .score.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .n3 .score-status, .n4 .score-status, .n3 .credit, .n4 .credit, .n3 .score-half:nth-of-type(3) { grid-column: 1 / -1; }
