@@ -60,6 +60,7 @@ a { color: var(--accent); }
 .n3 .score-half, .n4 .score-half { padding: 10px 8px; }
 .n3 .score-half h2, .n4 .score-half h2 { font-size: 1.25rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .n3 .score-half small, .n4 .score-half small { font-size: .8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.n3 .recent, .n4 .recent { font-size: 1.0625rem; }
 .n3 .score-row, .n4 .score-row { grid-template: auto minmax(0, 1fr) / repeat(2, minmax(0, 1fr)); gap: 6px; }
 .n3 .score-row output, .n4 .score-row output { grid-area: 1 / 1 / 2 / 3; font-size: min(5.5rem, 13vh, calc(70vw / max(var(--digits), 1.6))); }
 .n3 .score-row button, .n4 .score-row button { font-size: 3rem; }
