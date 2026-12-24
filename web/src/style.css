@@ -43,10 +43,11 @@ a { color: var(--accent); }
 /* Skor di HP. Ukuran angka mengikuti jumlah digit supaya tidak pernah menimpa tombol. */
 .score { height: 100vh; height: 100dvh; display: grid; grid-template-rows: 1fr auto 1fr auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 .score-half { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; padding: 14px 14px 12px; gap: 8px; }
-.score-half h2 { position: relative; font-size: 1.75rem; text-align: center; overflow-wrap: anywhere; }
-.score-half small { display: block; font: 400 1rem 'Barlow', sans-serif; color: var(--dim); }
+.score-half h2 { font-size: 1.75rem; text-align: center; overflow-wrap: anywhere; }
+.score-half small { position: relative; display: block; font: 400 1rem 'Barlow', sans-serif; color: var(--dim); }
 .score-half h2 > span { display: block; overflow: hidden; text-overflow: ellipsis; }
-.recent { position: absolute; left: 50%; bottom: 0; min-width: 3.2em; padding: 1px 10px; border-radius: 6px; transform: translateX(-50%); background: var(--paper); color: var(--ink); font-size: 1.25rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+/* Menggantikan nama kartu sebentar, jadi tata letak tidak bergeser. */
+.recent { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; background: var(--ink); color: var(--paper); font: 700 1.375rem/1 var(--cond); font-variant-numeric: tabular-nums; }
 .score-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr); align-items: stretch; min-height: 0; }
 .score-row button { padding: 0; touch-action: none; -webkit-touch-callout: none; border: 0; border-radius: 10px; background: var(--ink-3); font: 600 4rem/1 var(--cond); color: var(--accent); }
 .score button:active:enabled { background: var(--accent); color: var(--on-accent); }
@@ -124,7 +125,7 @@ input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14
 .big-score .field { flex: 1 1 96px; }
 /* Tombol pindah ke baris sendiri bila tidak muat selebar 44px. */
 .big-score > div { flex: 3 1 100px; } .big-score > .four { flex-basis: 194px; }
-.big-score input { height: 84px; font: 700 4rem/1 var(--cond); text-align: center; font-variant-numeric: tabular-nums; }
+.big-score input:not([type="file"]) { height: 84px; padding: 0; font: 700 3.5rem/1 var(--cond); text-align: center; font-variant-numeric: tabular-nums; }
 .big-score > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .big-score > div button { padding: 0; height: 84px; border: 0; border-radius: 6px; background: var(--ink-3); font: 600 1.75rem var(--cond); }
 .big-score > div button:active { background: var(--accent); color: var(--on-accent); }
@@ -164,7 +165,8 @@ input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14
 .cards img, .cards .noimg { display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 7; object-fit: contain; border-radius: 6px; margin-bottom: 6px; background: var(--ink-3); color: var(--dim); font-weight: 400; text-align: center; }
 .cards.battlefield img, .cards.battlefield .noimg { aspect-ratio: 7 / 5; }
 .cards.character img { aspect-ratio: 1; object-fit: cover; object-position: top; }
-.cards li.selected img, .cards li > button:hover img { outline: 3px solid var(--accent); }
+.cards li > button:hover img { outline: 3px solid var(--dim); }
+.cards li.selected img { outline: 3px solid var(--accent); }
 .uploader { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding-top: 12px; }
 .uploader input:not([type='file']) { width: 220px; }
 summary { cursor: pointer; padding: 11px 0; color: var(--dim); }
@@ -174,16 +176,18 @@ summary { cursor: pointer; padding: 11px 0; color: var(--dim); }
 dialog { width: min(1000px, calc(100vw - 32px)); max-height: 90vh; overscroll-behavior: contain; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); color: var(--paper); }
 dialog .spot-head { position: sticky; top: -20px; z-index: 1; flex-wrap: nowrap; margin: -20px -20px 0; padding: 14px 20px; background: var(--ink-2); }
 dialog .cards { max-height: none; }
+/* Ruang untuk garis fokus di bawah judul yang menempel. */
+.control dialog fieldset { padding-top: 6px; }
 dialog.confirm { width: min(440px, calc(100vw - 32px)); }
 dialog.confirm h2 { margin-bottom: 8px; }
 dialog.confirm .row { margin-top: 20px; }
 @media (max-width: 560px) {
   .tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .tabs button { padding: 6px 4px; }
-  .bar { gap: 0; padding: 4px 6px; }
+  .bar { gap: 0; padding: 4px 2px; }
   .bar nav { flex: 1 1 0; }
   .bar nav a { flex: 1 1 auto; padding: 0 2px; font-size: 15px; }
-  .bar .btn { min-width: 44px; padding: 8px; font-size: 15px; }
+  .bar .btn { min-width: 44px; padding: 8px 6px; font-size: 15px; }
   .bar .conn:not(.off) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bar .conn.off { flex: 1 0 100%; padding: 4px 8px; text-align: center; }
   .colors { gap: 2px; }

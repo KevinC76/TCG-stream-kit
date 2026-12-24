@@ -40,7 +40,7 @@ export function Score({ game }: { game: GameId }) {
     const change = (delta: number) => { act({ type: 'score', game, side, delta }); navigator.vibrate?.(delta % 5 ? 12 : 30); };
     return (
       <section className="score-half" key={side} aria-label={name}>
-        <h2><span>{name}</span><Recent key={`${format.id}-${sides}`} value={board.scores[side]} /><small>{seats.map((i) => board.characters[i]?.name).filter(Boolean).join(' & ') || GAMES[game].counter}</small></h2>
+        <h2><span>{name}</span><small><Recent key={`${format.id}-${sides}`} value={board.scores[side]} />{seats.map((i) => board.characters[i]?.name).filter(Boolean).join(' & ') || GAMES[game].counter}</small></h2>
         <div className="score-row">
           <HoldButton sign={-1} hold={life} disabled={!online} onChange={change} label={`Kurangi 1, ${name}`}>−</HoldButton>
           <output aria-live="polite" style={{ '--digits': String(board.scores[side]).length } as CSSProperties}>{board.scores[side]}</output>
