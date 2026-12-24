@@ -92,6 +92,11 @@ select { -webkit-appearance: none; appearance: none; padding-right: 36px; backgr
 .control fieldset { border: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
 .tabs button { min-height: 44px; padding: 6px 16px; border: 0; border-bottom: 3px solid transparent; background: none; font: 600 1.25rem var(--cond); color: var(--dim); }
+@media (hover: hover) {
+  .tabs button:hover { color: var(--paper); }
+  .stepper button:hover:enabled, .big-score > div button:hover:enabled { background: var(--line); }
+  .link:hover:enabled { color: var(--paper); }
+}
 .tabs button[aria-pressed='true'] { color: var(--paper); border-color: var(--accent); }
 .conn { color: var(--dim); font-size: 14px; }
 .conn.off { color: #ff9b8f; font-weight: 600; }
@@ -101,7 +106,8 @@ select { -webkit-appearance: none; appearance: none; padding-right: 36px; backgr
 .grid.n3 .match > h2, .grid.n4 .match > h2, .grid.n3 .match > .row, .grid.n4 .match > .row { grid-column: 1 / -1; }
 @media (min-width: 720px) and (max-width: 1399px) { .grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .panel { background: var(--ink-2); border-radius: 10px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
-input[type='file'] { width: 100%; min-width: 0; }
+input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14px; }
+::file-selector-button { min-height: 44px; margin-right: 12px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 6px; background: var(--ink-3); color: var(--paper); font: inherit; font-weight: 600; cursor: pointer; }
 .panel h2, dialog h2 { font-size: 1.5rem; }
 .field { display: grid; gap: 4px; }
 .field > span, .slot small { color: var(--dim); font-size: 14px; }
@@ -141,6 +147,8 @@ input[type='file'] { width: 100%; min-width: 0; }
 .colors img[src$='duel-masters/b'] { padding: 3px; border-radius: 50%; background: #b9a3cf; }
 .colors .clear { padding: 6px 12px; border-color: transparent; background: none; color: var(--dim); text-decoration: underline; }
 .cards { list-style: none; padding: 4px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); max-height: 60vh; overflow-y: auto; }
+/* Tinggi tetap supaya halaman tidak melompat setiap kali huruf diketik. */
+#kartu .cards, #kartu .gallery > .muted { height: 60vh; align-content: start; }
 .cards.battlefield { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cards li { display: grid; align-content: start; justify-items: start; }
 .cards li > button:first-child { width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 14px; font-weight: 600; }
@@ -154,7 +162,7 @@ summary { cursor: pointer; padding: 11px 0; color: var(--dim); }
 .addr dt { color: var(--dim); font-size: 14px; }
 .addr dd { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; user-select: all; }
 .control footer { color: var(--dim); font-size: 13px; max-width: 80ch; }
-dialog { width: min(1000px, calc(100vw - 32px)); max-height: 90vh; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); color: var(--paper); }
+dialog { width: min(1000px, calc(100vw - 32px)); max-height: 90vh; overscroll-behavior: contain; margin: auto; padding: 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--ink-2); color: var(--paper); }
 dialog .spot-head { position: sticky; top: -20px; z-index: 1; flex-wrap: nowrap; margin: -20px -20px 0; padding: 14px 20px; background: var(--ink-2); }
 dialog .cards { max-height: none; }
 dialog.confirm { width: min(440px, calc(100vw - 32px)); }
@@ -169,8 +177,10 @@ dialog.confirm .row { margin-top: 20px; }
   .bar .btn { min-width: 44px; padding: 8px; font-size: 15px; }
   .bar .conn:not(.off) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .bar .conn.off { flex: 1 0 100%; padding: 4px 8px; text-align: center; }
-  .colors { gap: 4px; }
-  .colors button:not(.clear) { flex: 1 1 0; justify-content: center; min-width: 40px; max-width: 48px; padding: 4px; }
+  .colors { gap: 2px; }
+  .cards:not(.battlefield) { grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; }
+  .cards.battlefield { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+  .colors button:not(.clear) { flex: 1 1 0; justify-content: center; min-width: 44px; max-width: 48px; padding: 4px; }
   .colors span { display: none; }
   .uploader > *, .uploader input:not([type='file']) { width: 100%; }
 }

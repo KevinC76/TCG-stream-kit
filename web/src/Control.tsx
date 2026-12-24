@@ -56,7 +56,7 @@ function useCards(game: GameId, kind: Kind, query: string, colors: string, versi
       fetch(`/api/cards/${game}?${params}`, { signal: abort.signal })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
         .then((cards) => set({ cards, error: '', loading: false }))
-        .catch(() => abort.signal.aborted || set({ cards: [], error: 'Daftar kartu tidak bisa dimuat.', loading: false }));
+        .catch(() => abort.signal.aborted || set({ cards: [], error: game === 'mtg' ? 'Kartu tidak bisa dimuat. Cek internet laptop, lalu ubah pencarian.' : 'Kartu tidak bisa dimuat. Ubah pencarian untuk mencoba lagi.', loading: false }));
     }, game === 'mtg' ? 450 : 150);
     return () => { clearTimeout(t); abort.abort(); };
   }, [game, kind, query, colors, version]);
@@ -67,6 +67,9 @@ function Uploader({ game, kind, replace, onDone }: { game: GameId; kind: Kind; r
   const [name, setName] = useState('');
   const [error, setError] = useState('');
   const file = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  // Formulir ada di bawah galeri, jadi bisa di luar layar saat "Ganti gambar" ditekan.
+  useEffect(() => { if (replace) form.current?.scrollIntoView({ block: 'center' }); }, [replace]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const f = file.current?.files?.[0];
@@ -78,8 +81,8 @@ function Uploader({ game, kind, replace, onDone }: { game: GameId; kind: Kind; r
     } catch (err) { setError((err as Error).message); }
   };
   return (
-    <form className="uploader" onSubmit={submit}>
-      {replace ? <p>Ganti gambar <b>{replace.name}</b></p> : <input required placeholder="Nama kartu baru" aria-label="Nama kartu baru" value={name} onChange={(e) => setName(e.target.value)} />}
+    <form ref={form} className="uploader" onSubmit={submit}>
+      {replace ? <p>Ganti gambar <b>{replace.name}</b></p> : <input required placeholder="Nama kartu baru…" autoComplete="off" aria-label="Nama kartu baru" value={name} onChange={(e) => setName(e.target.value)} />}
       <input ref={file} type="file" accept="image/png,image/jpeg,image/webp" aria-label="File gambar" />
       <button className="btn">Upload gambar</button>
       {error && <p className="error" role="alert">{error}</p>}
@@ -93,29 +96,31 @@ function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind
   // Battlefield dan hero FAB tidak punya warna.
   const colored = kind === 'card' || (kind === 'character' && game !== 'fab');
   const [replace, setReplace] = useState<Found | null>(null);
+  const [editing, setEditing] = useState(false);
   const { cards, error, loading } = useCards(game, kind, query, colors.join(','), library);
   const empty = error || (loading ? 'Mencari…' : game === 'mtg' && query.trim().length < 2 && !colors.length ? 'Ketik minimal 2 huruf nama kartu atau pilih warna.' : 'Tidak ada kartu yang cocok.');
   return (
     <div className="gallery">
-      <input type="search" placeholder="Cari nama kartu" aria-label="Cari nama kartu" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <input type="search" placeholder="Cari nama kartu…" autoComplete="off" spellCheck={false} enterKeyHint="search" aria-label="Cari nama kartu" value={query} onChange={(e) => setQuery(e.target.value)} />
       {colored && <ColorFilter game={game} selected={colors} onChange={setColors} />}
-      {cards.length === 0 ? <p className="muted">{empty}</p> : (
+      {cards.length === 0 ? <p className="muted" role="status">{empty}</p> : (
         <ul className={`cards ${kind}`}>
           {cards.map((c) => (
             <li key={c.id} className={c.id === selected ? 'selected' : ''}>
-              <button onClick={() => onPick(c)} title={c.detail}>
+              <button onClick={() => onPick(c)} title={c.detail} aria-pressed={c.id === selected}>
                 {c.image ? <img loading="lazy" decoding="async" src={thumb(c.image)} alt="" /> : <span className="noimg">Belum ada gambar</span>}
                 <span>{c.name}</span>
               </button>
-              {game !== 'mtg' && <button className="link" onClick={() => setReplace(c)}>Ganti gambar</button>}
+              {editing && game !== 'mtg' && <button className="link" onClick={() => setReplace(c)}>Ganti gambar</button>}
             </li>
           ))}
         </ul>
       )}
       {kind === 'card' && cards.length >= 60 && <p className="hint">Hanya 60 kartu pertama yang tampil. Ketik sebagian nama untuk mempersempit.</p>}
-      <details open={replace !== null} onToggle={(e) => !e.currentTarget.open && setReplace(null)}>
+      <details open={editing} onToggle={(e) => { setEditing(e.currentTarget.open); if (!e.currentTarget.open) setReplace(null); }}>
         <summary>Upload gambar sendiri</summary>
-        <Uploader key={replace?.id ?? 'new'} game={game} kind={kind} replace={replace} onDone={(c) => { setReplace(null); onPick(c); }} />
+        {game !== 'mtg' && !replace && <p className="hint">Isi nama untuk kartu baru, atau tekan "Ganti gambar" di bawah kartu yang sudah ada.</p>}
+        <Uploader key={replace?.id ?? 'new'} game={game} kind={kind} replace={replace} onDone={(c) => { if (replace) setEditing(false); setReplace(null); onPick(c); }} />
       </details>
     </div>
   );
@@ -232,7 +237,7 @@ export function Control() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [logoError, setLogoError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (picking) dialog.current?.showModal(); else dialog.current?.close(); }, [picking]);
+  useEffect(() => { if (picking) { dialog.current?.showModal(); if (matchMedia('(pointer: fine)').matches) dialog.current?.querySelector<HTMLInputElement>('input[type=search]')?.focus(); } else dialog.current?.close(); }, [picking]);
   // Tetap tampilkan panel saat koneksi terputus sebentar; layar PIN hanya untuk yang belum pernah masuk.
   const [entered, setEntered] = useState(false);
   useEffect(() => { if (m.operator) setEntered(true); else if (m.online && m.message) setEntered(false); }, [m.operator, m.online, m.message]);
@@ -335,8 +340,11 @@ export function Control() {
         {picking && (
           <>
             <div className="spot-head"><h2>{picking.slot === 'characters' ? character : `Battlefield ${picking.index + 1}`} untuk {s.names[picking.seat]}</h2><button className="btn" onClick={() => setPicking(null)}>Tutup</button></div>
+            {!m.operator && <p className="error" role="alert">Terputus, menyambung lagi…</p>}
+            <fieldset disabled={!m.operator}>
             <Gallery game={s.game} kind={picking.slot === 'characters' ? 'character' : 'battlefield'} library={m.library} selected={(picking.slot === 'characters' ? board.characters[picking.seat] : board.battlefields[picking.seat][picking.index])?.id}
               onPick={(card) => { m.act({ type: 'setCard', ...picking, card }); setPicking(null); }} />
+            </fieldset>
           </>
         )}
       </dialog>
