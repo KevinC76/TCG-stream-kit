@@ -7,6 +7,7 @@ import { upload, useMatch } from './useMatch.ts';
 type Match = ReturnType<typeof useMatch>;
 type Kind = 'character' | 'battlefield' | 'card';
 type Slot = 'characters' | 'battlefields';
+interface Pick { slot: Slot; seat: number; index: number }
 type Found = CardRef & { detail: string };
 
 /** Input teks yang mengirim saat selesai diketik, bukan tiap huruf. */
@@ -111,19 +112,19 @@ function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind
   );
 }
 
-function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: number; pick: (slot: Slot, seat: number) => void }) {
+function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: number; pick: (p: Pick) => void }) {
   const g = GAMES[s.game];
   const { board: b, character, seatsOf } = table(s);
   const score = (delta: number) => m.act({ type: 'score', game: s.game, side, delta });
   const steps = g.counter === 'Life' ? [-5, -1, 1, 5] : [-1, 1];
-  const slot = (key: Slot, seat: number, label: string) => {
-    const card = b[key][seat];
+  const slot = (key: Slot, seat: number, label: string, index = 0) => {
+    const card = key === 'characters' ? b.characters[seat] : b.battlefields[seat][index];
     return (
-      <div className="slot" key={`${key}${seat}`}>
+      <div className="slot" key={`${key}${seat}${index}`}>
         {card?.image ? <img src={thumb(card.image)} alt="" /> : <span className="noimg" />}
         <div><small>{label}</small><b>{card?.name ?? 'Tertutup'}</b></div>
-        <button className="btn" onClick={() => pick(key, seat)}>{card ? 'Ganti' : 'Pilih'}</button>
-        {card && <button className="link" onClick={() => m.act({ type: 'setCard', slot: key, seat, card: null })}>Tutup kartu</button>}
+        <button className="btn" onClick={() => pick({ slot: key, seat, index })}>{card ? 'Ganti' : 'Pilih'}</button>
+        {card && <button className="link" onClick={() => m.act({ type: 'setCard', slot: key, seat, index, card: null })}>Tutup kartu</button>}
       </div>
     );
   };
@@ -134,7 +135,7 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
         <Field label={g.counter} number value={b.scores[side]} onSave={(v) => m.act({ type: 'setScore', side, value: Number(v) })} />
         <div>{steps.map((d) => <button key={d} onClick={() => score(d)}>{d > 0 ? `+${d}` : `−${-d}`}</button>)}</div>
       </div>
-      {seatsOf(side).map((seat) => [character && slot('characters', seat, character), g.battlefield && slot('battlefields', seat, 'Battlefield')])}
+      {seatsOf(side).map((seat) => [character && slot('characters', seat, character), g.battlefield && b.battlefields[seat].map((_, n) => slot('battlefields', seat, `Battlefield ${n + 1}`, n))])}
       <Stepper label="Game wins" value={s.gameWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'gameWins', side, value })} onAdd={(delta) => m.act({ type: 'addWins', field: 'gameWins', side, delta })} />
       <Stepper label="Round wins" value={s.roundWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'roundWins', side, value })} onAdd={(delta) => m.act({ type: 'addWins', field: 'roundWins', side, delta })} />
       <div className="row">
@@ -195,7 +196,7 @@ function Addresses({ game }: { game: GameId }) {
 export function Control() {
   const m = useMatch();
   const s = m.state;
-  const [picking, setPicking] = useState<{ slot: Slot; seat: number } | null>(null);
+  const [picking, setPicking] = useState<Pick | null>(null);
   const [logoError, setLogoError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (picking) dialog.current?.showModal(); else dialog.current?.close(); }, [picking]);
@@ -223,7 +224,7 @@ export function Control() {
       </header>
       <fieldset disabled={!m.operator}>
         <div className="grid">
-          {Array.from({ length: sides }, (_, side) => <PlayerPanel key={side} m={m} s={s} side={side} pick={(slot, seat) => setPicking({ slot, seat })} />)}
+          {Array.from({ length: sides }, (_, side) => <PlayerPanel key={side} m={m} s={s} side={side} pick={setPicking} />)}
           <section className="panel match">
             <h2>Pertandingan</h2>
             <label className="field"><span>Format</span>
@@ -274,9 +275,9 @@ export function Control() {
       <dialog ref={dialog} onClose={() => setPicking(null)} aria-label="Pilih kartu">
         {picking && (
           <>
-            <div className="spot-head"><h2>{picking.slot === 'characters' ? character : 'Battlefield'} untuk {s.names[picking.seat]}</h2><button className="btn" onClick={() => setPicking(null)}>Tutup</button></div>
-            <Gallery game={s.game} kind={picking.slot === 'characters' ? 'character' : 'battlefield'} library={m.library} selected={board[picking.slot][picking.seat]?.id}
-              onPick={(card) => { m.act({ type: 'setCard', slot: picking.slot, seat: picking.seat, card }); setPicking(null); }} />
+            <div className="spot-head"><h2>{picking.slot === 'characters' ? character : `Battlefield ${picking.index + 1}`} untuk {s.names[picking.seat]}</h2><button className="btn" onClick={() => setPicking(null)}>Tutup</button></div>
+            <Gallery game={s.game} kind={picking.slot === 'characters' ? 'character' : 'battlefield'} library={m.library} selected={(picking.slot === 'characters' ? board.characters[picking.seat] : board.battlefields[picking.seat][picking.index])?.id}
+              onPick={(card) => { m.act({ type: 'setCard', ...picking, card }); setPicking(null); }} />
           </>
         )}
       </dialog>

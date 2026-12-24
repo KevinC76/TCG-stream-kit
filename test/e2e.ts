@@ -169,6 +169,31 @@ try {
   await phoneA.screenshot({ path: join(shots, 'phone-4.png') });
   step('Commander: empat pemain di overlay dan HP');
 
+  // HP adalah perangkat utama: tidak boleh ada yang keluar layar atau angka yang menimpa tombol.
+  for (let i = 0; i < 65; i++) await op.getByRole('button', { name: '+1', exact: true }).first().click();
+  for (const [width, height] of [[320, 568], [390, 664], [568, 320], [740, 360]]) {
+    await phoneA.setViewportSize({ width, height });
+    await phoneA.waitForTimeout(150);
+    const bad = await phoneA.evaluate(() => {
+      const out: string[] = [];
+      const root = document.documentElement;
+      if (root.scrollWidth > innerWidth + 1 || root.scrollHeight > innerHeight + 1) out.push(`halaman ${root.scrollWidth}x${root.scrollHeight}`);
+      for (const o of document.querySelectorAll('output')) {
+        const range = document.createRange();
+        range.selectNodeContents(o);
+        const t = range.getBoundingClientRect();
+        for (const b of o.parentElement!.querySelectorAll('button')) {
+          const r = b.getBoundingClientRect();
+          if (r.height < 44 || r.width < 44) out.push(`tombol ${Math.round(r.width)}x${Math.round(r.height)}`);
+          if (t.left < r.right - 1 && t.right > r.left + 1 && t.top < r.bottom - 8 && t.bottom > r.top + 8) out.push(`angka ${o.textContent} menimpa tombol`);
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, [], `${width}x${height}`);
+  }
+  step('halaman skor pas di HP kecil, besar, tegak, dan mendatar');
+
   const op2 = await open('/control', 1366, 768);
   await op2.getByLabel('PIN').fill('424242');
   await op2.getByRole('button', { name: 'Masuk' }).click();

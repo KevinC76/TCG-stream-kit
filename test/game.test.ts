@@ -41,10 +41,10 @@ test('Commander: life awal 40 dipakai saat reset', () => {
 });
 
 test('tukar sisi membawa semua milik pemain', () => {
-  const s = run({ type: 'setName', seat: 0, name: 'Budi' }, { type: 'setCard', slot: 'battlefields', seat: 0, card }, { type: 'score', game: 'riftbound', side: 0, delta: 3 }, { type: 'swapSides' });
+  const s = run({ type: 'setName', seat: 0, name: 'Budi' }, { type: 'setCard', slot: 'battlefields', seat: 0, index: 2, card }, { type: 'score', game: 'riftbound', side: 0, delta: 3 }, { type: 'swapSides' });
   assert.equal(s.names[1], 'Budi');
   assert.equal(s.boards.riftbound.scores[1], 3);
-  assert.equal(s.boards.riftbound.battlefields[1]?.name, 'Annie');
+  assert.equal(s.boards.riftbound.battlefields[1][2]?.name, 'Annie');
 });
 
 test('gambar dari luar server ditolak', () => {
@@ -97,8 +97,8 @@ test('spotlight: tertutup, terbuka, dihilangkan', () => {
 
 test('state dari versi dua pemain tetap terbaca', () => {
   const s = restore({ game: 'fab', names: ['A', 'B'], gameWins: [1, 0], roundWins: [2, 1], winsNeeded: 2, spotlight: { card: null, visible: false },
-    boards: { fab: { scores: [31, 12], start: 40, characters: [card, null], battlefields: [null, null] } } });
-  assert.deepEqual([s.names.length, s.boards.fab.scores[1], s.boards.fab.characters[0]?.name, s.boards.fab.format, s.spotlight.mode], [4, 12, 'Annie', 'cc', 'back']);
+    boards: { fab: { scores: [31, 12], start: 40, characters: [card, null], battlefields: [null, card] } } });
+  assert.deepEqual([s.names.length, s.boards.fab.scores[1], s.boards.fab.characters[0]?.name, s.boards.fab.format, s.spotlight.mode, s.boards.fab.battlefields[1].map((c) => c?.name)], [4, 12, 'Annie', 'cc', 'back', ['Annie', undefined, undefined]]);
 });
 
 test('gambar yang diganti langsung dipakai kartu yang sedang tampil', () => {
@@ -107,4 +107,11 @@ test('gambar yang diganti langsung dipakai kartu yang sedang tampil', () => {
   assert.equal(next.boards.riftbound.characters[0]?.image, '/img/uploads/baru.png');
   assert.equal(next.spotlight.card?.image, '/img/uploads/baru.png');
   assert.equal(reduce(s, { type: 'refreshCard', game: 'fab', card }), s);
+});
+
+test('tiga battlefield per pemain, slot keempat ditolak', () => {
+  const set = (index: number): Action => ({ type: 'setCard', slot: 'battlefields', seat: 1, index, card });
+  const s = run(set(0), set(1), set(2));
+  assert.deepEqual(s.boards.riftbound.battlefields.map((f) => f.filter(Boolean).length), [0, 3, 0, 0]);
+  assert.equal(reduce(s, set(3)), s);
 });

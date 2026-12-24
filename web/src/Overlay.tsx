@@ -89,7 +89,7 @@ function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
   return (
     <Flip id={card ? `${card.id}|${src}` : back} src={src ?? back} className="ov-field">
       {src ? <Picture src={src} /> : <Back src={back} />}
-      <p>{card?.name ?? 'Battlefield'}</p>
+      {card && <p>{card.name}</p>}
     </Flip>
   );
 }
@@ -104,7 +104,7 @@ function Player({ state, side }: { state: MatchState; side: number }) {
   return (
     <section className={`ov-player side-${side} ${t.character ? '' : 'plain'} ${seats.length > 1 ? 'team' : ''} ${out ? 'out' : ''}`}>
       {t.character && <div className="ov-portraits">{seats.map((i) => <Portrait key={i} card={board.characters[i]} game={state.game} />)}</div>}
-      {t.battlefield && <div className="ov-fields">{seats.map((i) => <Battlefield key={i} card={board.battlefields[i]} game={state.game} />)}</div>}
+      {t.battlefield && <div className="ov-fields">{seats.map((i) => <div key={i}>{board.battlefields[i].map((card, n) => <Battlefield key={n} card={card} game={state.game} />)}</div>)}</div>}
       <div className="ov-plate">
         <div className="ov-id">
           {names.map((n, i) => <strong key={i} className={n.length > 13 || names.length > 1 ? 'long' : ''}>{n}</strong>)}

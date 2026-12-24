@@ -14,6 +14,8 @@ export const GAME_IDS = Object.keys(GAMES) as GameId[];
 export const isGame = (v: unknown): v is GameId => typeof v === 'string' && Object.hasOwn(GAMES, v);
 
 export const MAX_SEATS = 4;
+/** Setiap pemain Riftbound membawa tiga battlefield. */
+export const FIELDS = 3;
 export interface CardRef { id: string; name: string; image: string | null; cutout?: string | null; credit?: string }
 
 /**
@@ -31,7 +33,8 @@ export interface Board {
   /** Jumlah game yang harus dimenangkan (Bo3 = 2). */
   winsNeeded: number;
   characters: (CardRef | null)[];
-  battlefields: (CardRef | null)[];
+  /** Per seat, masing-masing sepanjang FIELDS. */
+  battlefields: (CardRef | null)[][];
 }
 
 /** show = kartu terbuka, back = tertutup, off = tidak ada di overlay. */
@@ -62,7 +65,7 @@ export type Action =
   | { type: 'addWins'; field: 'gameWins' | 'roundWins'; side: number; delta: 1 | -1 }
   /** Mengganti gambar kartu yang sedang dipakai setelah ada upload baru. */
   | { type: 'refreshCard'; game: GameId; card: CardRef }
-  | { type: 'setCard'; slot: 'characters' | 'battlefields'; seat: number; card: CardRef | null }
+  | { type: 'setCard'; slot: 'characters' | 'battlefields'; seat: number; index?: number; card: CardRef | null }
   | { type: 'winGame'; side: number }
   | { type: 'winRound'; side: number }
   | { type: 'resetScores' }
@@ -79,12 +82,13 @@ const text = (v: unknown, max = 40) => (typeof v === 'string' ? v.slice(0, max) 
 const fill = <T>(value: T): T[] => Array<T>(MAX_SEATS).fill(value);
 const put = <T>(list: T[], i: number, value: T): T[] => list.map((v, n) => (n === i ? value : v));
 const defaultNames = () => ['Pemain 1', 'Pemain 2', 'Pemain 3', 'Pemain 4'];
+const noFields = (): Board['battlefields'] => Array.from({ length: MAX_SEATS }, () => Array(FIELDS).fill(null));
 const closed = (): MatchState['spotlight'] => ({ card: null, mode: 'back' });
 
 function newBoard(f: Format): Board {
   return {
     format: f.id, players: f.players, start: f.start, target: f.target ?? 0, winsNeeded: f.wins,
-    scores: fill(f.start), characters: fill(null), battlefields: fill(null),
+    scores: fill(f.start), characters: fill(null), battlefields: noFields(),
   };
 }
 
@@ -132,7 +136,9 @@ export function restore(saved: any): MatchState {
       format: fresh.format,
       players: clamp(num(old.players, fresh.players), 2, MAX_SEATS),
       start: num(old.start, fresh.start), target: num(old.target, fresh.target), winsNeeded: num(old.winsNeeded, fresh.winsNeeded),
-      scores: pad(old.scores, fresh.scores), characters: pad(old.characters, fresh.characters), battlefields: pad(old.battlefields, fresh.battlefields),
+      scores: pad(old.scores, fresh.scores), characters: pad(old.characters, fresh.characters), 
+      // Versi lama hanya menyimpan satu battlefield per pemain.
+      battlefields: fresh.battlefields.map((empty, i) => { const v = old.battlefields?.[i]; return pad(Array.isArray(v) ? v : [v], empty); }),
     };
   }
   const mode = saved.spotlight?.mode;
@@ -214,17 +220,19 @@ export function reduce(s: MatchState, a: Action): MatchState {
       if (!card || !isGame(a.game)) return s;
       const swap = (c: CardRef | null) => (c?.id === card.id ? card : c);
       const b = s.boards[a.game];
-      const used = [...b.characters, ...b.battlefields, a.game === s.game ? s.spotlight.card : null].some((c) => c?.id === card.id);
+      const used = [...b.characters, ...b.battlefields.flat(), a.game === s.game ? s.spotlight.card : null].some((c) => c?.id === card.id);
       if (!used) return s;
       return {
         ...s,
-        boards: { ...s.boards, [a.game]: { ...b, characters: b.characters.map(swap), battlefields: b.battlefields.map(swap) } },
+        boards: { ...s.boards, [a.game]: { ...b, characters: b.characters.map(swap), battlefields: b.battlefields.map((f) => f.map(swap)) } },
         spotlight: a.game === s.game ? { ...s.spotlight, card: swap(s.spotlight.card) } : s.spotlight,
       };
     }
     case 'setCard':
       if (!isSeat(a.seat) || !['characters', 'battlefields'].includes(a.slot)) return s;
-      return withBoard({ [a.slot]: put(board[a.slot], a.seat, cleanCard(a.card)) });
+      if (a.slot === 'characters') return withBoard({ characters: put(board.characters, a.seat, cleanCard(a.card)) });
+      if (!isInt(a.index) || a.index < 0 || a.index >= FIELDS) return s;
+      return withBoard({ battlefields: put(board.battlefields, a.seat, put(board.battlefields[a.seat], a.index, cleanCard(a.card))) });
     case 'winGame':
       if (!isSide(a.side)) return s;
       return { ...withBoard({ scores: fill(board.start) }), gameWins: put(s.gameWins, a.side, clamp(s.gameWins[a.side] + 1, 0, board.winsNeeded)) };
@@ -235,7 +243,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
       return withBoard({ scores: fill(board.start) });
     case 'newMatch':
       return {
-        ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: fill(null) }),
+        ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: noFields() }),
         names: defaultNames(), gameWins: fill(0), roundWins: fill(0), spotlight: closed(),
       };
     case 'swapSides': {

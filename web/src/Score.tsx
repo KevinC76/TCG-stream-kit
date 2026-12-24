@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { GAMES, table, type GameId } from '../../shared/game.ts';
 import { Credit } from './Credit.tsx';
 import { HoldButton } from './HoldButton.tsx';
@@ -27,7 +28,7 @@ export function Score({ game }: { game: GameId }) {
         <h2>{name}<small>{seats.map((i) => board.characters[i]?.name).filter(Boolean).join(' & ') || GAMES[game].counter}</small></h2>
         <div className="score-row">
           <HoldButton sign={-1} hold={life} disabled={!online} onChange={change} label={`Kurangi 1, ${name}`}>−</HoldButton>
-          <output aria-live="polite">{board.scores[side]}</output>
+          <output aria-live="polite" style={{ '--digits': String(board.scores[side]).length } as CSSProperties}>{board.scores[side]}</output>
           <HoldButton sign={1} hold={life} disabled={!online} onChange={change} label={`Tambah 1, ${name}`}>+</HoldButton>
         </div>
       </section>
