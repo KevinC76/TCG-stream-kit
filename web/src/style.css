@@ -32,6 +32,12 @@ a { color: var(--accent); }
 .home nav { display: grid; gap: 10px; }
 .home nav a { padding: 18px 20px; border-radius: 6px; background: var(--accent); color: var(--on-accent); font: 700 1.5rem var(--cond); text-decoration: none; }
 .home-links { display: flex; gap: 20px; }
+.home-links a { min-height: 44px; display: grid; align-items: center; }
+@media (hover: hover) { .home nav a:hover { filter: brightness(1.1); } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .home { padding: 16px 20px; gap: 10px; }
+  .home nav { grid-template-columns: 1fr 1fr; }
+}
 .score-note .btn { justify-self: start; }
 
 /* Skor di HP. Ukuran angka mengikuti jumlah digit supaya tidak pernah menimpa tombol. */
