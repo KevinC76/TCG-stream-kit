@@ -23,7 +23,10 @@ function Field({ label, value, onSave, number }: { label: string; value: string 
   const save = () => { if (draft !== String(value)) { if (number && !/^\d+$/.test(draft)) return setDraft(String(value)); onSave(draft); clearTimeout(check.current); check.current = setTimeout(() => setDraft(String(latest.current)), 1500); } };
   return (
     <label className="field"><span>{label}</span>
-      <input value={draft} inputMode={number ? 'numeric' : undefined} onChange={(e) => { clearTimeout(check.current); setDraft(e.target.value); }} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <input value={draft} inputMode={number ? 'numeric' : undefined} autoComplete="off" spellCheck={false} enterKeyHint="done"
+        // Angka dan nama bawaan selalu diganti seluruhnya, jadi tidak perlu dihapus dulu.
+        onFocus={(e) => { if (number || /^Pemain \d$/.test(draft)) e.target.select(); }}
+        onChange={(e) => { clearTimeout(check.current); setDraft(e.target.value); }} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
     </label>
   );
 }
@@ -126,11 +129,13 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
   const slot = (key: Slot, seat: number, label: string, index = 0) => {
     const card = key === 'characters' ? b.characters[seat] : b.battlefields[seat][index];
     return (
-      <div className="slot" key={`${key}${seat}${index}`}>
+      <div className="slot" role="group" aria-label={`${label}, ${s.names[seat] || `Pemain ${seat + 1}`}`} key={`${key}${seat}${index}`}>
         {card?.image ? <img src={thumb(card.image)} alt="" /> : <span className="noimg" />}
         <div><small>{label}</small><b>{card?.name ?? 'Tertutup'}</b></div>
-        <button className="btn" onClick={() => pick({ slot: key, seat, index })}>{card ? 'Ganti' : 'Pilih'}</button>
-        {card && <button className="link" onClick={() => m.act({ type: 'setCard', slot: key, seat, index, card: null })}>Tutup kartu</button>}
+        <span className="slot-act">
+          {card && <button className="link" aria-label="Tutup kartu" onClick={() => m.act({ type: 'setCard', slot: key, seat, index, card: null })}>Tutup</button>}
+          <button className="btn" onClick={() => pick({ slot: key, seat, index })}>{card ? 'Ganti' : 'Pilih'}</button>
+        </span>
       </div>
     );
   };
@@ -139,16 +144,15 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
       {seatsOf(side).map((seat) => <Field key={seat} label={`Nama pemain ${seat + 1}`} value={s.names[seat]} onSave={(name) => m.act({ type: 'setName', seat, name })} />)}
       <div className="big-score">
         <Field label={g.counter} number value={b.scores[side]} onSave={(v) => m.act({ type: 'setScore', side, value: Number(v) })} />
-        <div>{steps.map((d) => <button key={d} onClick={() => score(d)}>{d > 0 ? `+${d}` : `−${-d}`}</button>)}</div>
+        <div className={steps.length > 2 ? 'four' : ''}>{steps.map((d) => <button key={d} onClick={() => score(d)}>{d > 0 ? `+${d}` : `−${-d}`}</button>)}</div>
       </div>
-      {seatsOf(side).map((seat) => [character && slot('characters', seat, character), g.battlefield && b.battlefields[seat].map((_, n) => slot('battlefields', seat, `Battlefield ${n + 1}`, n))])}
       <Stepper label="Game wins" value={s.gameWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'gameWins', side, value })} onAdd={(delta) => m.act({ type: 'addWins', field: 'gameWins', side, delta })} />
       <Stepper label="Round wins" value={s.roundWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'roundWins', side, value })} onAdd={(delta) => m.act({ type: 'addWins', field: 'roundWins', side, delta })} />
       <div className="row">
         <button className="btn primary" onClick={() => m.act({ type: 'winGame', side })}>Menang game</button>
         <button className="btn" onClick={() => m.act({ type: 'winRound', side })}>Menang ronde</button>
       </div>
-      <p className="hint">Menang game: +1 game win, skor kembali ke awal. Menang ronde: +1 round win, game wins kembali ke 0. Kedua angka bisa diketik langsung.</p>
+      {seatsOf(side).map((seat) => [character && slot('characters', seat, character), g.battlefield && b.battlefields[seat].map((_, n) => slot('battlefields', seat, `Battlefield ${n + 1}`, n))])}
     </section>
   );
 }
@@ -276,7 +280,7 @@ export function Control() {
         </div>
       </header>
       <fieldset disabled={!m.operator}>
-        <div className="grid">
+        <div className={`grid n${sides}`}>
           {Array.from({ length: sides }, (_, side) => <PlayerPanel key={side} m={m} s={s} side={side} pick={setPicking} />)}
           <section className="panel match" id="atur">
             <h2>Pertandingan</h2>
@@ -308,6 +312,7 @@ export function Control() {
             {logoError && <p className="error" role="alert">{logoError}</p>}
           </section>
         </div>
+        <p className="hint">Menang game: +1 game win, skor kembali ke awal. Menang ronde: +1 round win, game wins kembali ke 0. Semua angka bisa diketik langsung.</p>
         <section className="panel" id="kartu">
           <div className="spot-head">
             <h2>Spotlight kartu</h2>

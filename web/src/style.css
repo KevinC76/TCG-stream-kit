@@ -96,20 +96,30 @@ select { -webkit-appearance: none; appearance: none; padding-right: 36px; backgr
 .conn { color: var(--dim); font-size: 14px; }
 .conn.off { color: #ff9b8f; font-weight: 600; }
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+/* 3-4 pemain: pengaturan pertandingan memakai satu baris penuh, tanpa ruang kosong di sebelahnya. */
+.grid.n3 .match, .grid.n4 .match { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); }
+.grid.n3 .match > h2, .grid.n4 .match > h2, .grid.n3 .match > .row, .grid.n4 .match > .row { grid-column: 1 / -1; }
+@media (min-width: 720px) and (max-width: 1399px) { .grid.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .panel { background: var(--ink-2); border-radius: 10px; padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; }
 input[type='file'] { width: 100%; min-width: 0; }
 .panel h2, dialog h2 { font-size: 1.5rem; }
 .field { display: grid; gap: 4px; }
 .field > span, .slot small { color: var(--dim); font-size: 14px; }
-.big-score { display: grid; grid-template-columns: minmax(84px, 130px) minmax(0, 1fr); gap: 12px; align-items: end; }
+.big-score { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.big-score .field { flex: 1 1 96px; }
+/* Tombol pindah ke baris sendiri bila tidak muat selebar 44px. */
+.big-score > div { flex: 3 1 100px; } .big-score > .four { flex-basis: 194px; }
 .big-score input { height: 84px; font: 700 4rem/1 var(--cond); text-align: center; font-variant-numeric: tabular-nums; }
 .big-score > div { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .big-score > div button { padding: 0; height: 84px; border: 0; border-radius: 6px; background: var(--ink-3); font: 600 1.75rem var(--cond); }
 .big-score > div button:active { background: var(--accent); color: var(--on-accent); }
-.slot { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; }
+.slot { display: flex; flex-wrap: wrap; gap: 0 10px; align-items: center; }
+.slot > div { flex: 1 1 96px; min-width: 0; overflow-wrap: anywhere; }
+.slot-act { display: flex; align-items: center; gap: 4px; margin-left: auto; }
 .slot > img, .slot > .noimg { width: 56px; height: 56px; object-fit: cover; object-position: top; border-radius: 6px; background: var(--ink-3); }
 .slot small, .slot b { display: block; }
-.slot .link { grid-column: 3; }
+.slot .link { min-width: 44px; }
+.slot .btn { padding: 8px 12px; }
 .stepper { display: grid; grid-template-columns: minmax(0, 1fr) 44px 64px 44px; gap: 0 6px; align-items: center; text-align: center; }
 .stepper span { text-align: left; }
 .stepper button { padding: 0; height: 44px; border: 0; border-radius: 6px; background: var(--ink-3); font-size: 1.25rem; }
