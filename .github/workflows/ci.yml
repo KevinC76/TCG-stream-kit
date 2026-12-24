@@ -14,8 +14,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -23,3 +23,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run e2e
+      - name: Launcher (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env: { NO_OPEN: '1' }
+        run: |
+          Start-Process -FilePath '.\Mulai (Windows).bat' -NoNewWindow
+          curl.exe -sSf -o NUL -w "%{http_code}" --retry 40 --retry-delay 3 --retry-all-errors http://localhost:3000/control
+      - name: Launcher (macOS)
+        if: runner.os == 'macOS'
+        env: { NO_OPEN: '1' }
+        run: |
+          './Mulai (Mac).command' &
+          curl -sSf -o /dev/null -w "%{http_code}" --retry 40 --retry-delay 3 --retry-all-errors http://localhost:3000/control

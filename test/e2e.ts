@@ -153,7 +153,7 @@ try {
   step('tanpa error JavaScript');
 } finally {
   await browser.close();
-  server.kill('SIGCONT');
+  if (process.platform !== 'win32') server.kill('SIGCONT');
   server.kill();
   rmSync(data, { recursive: true, force: true });
 }
