@@ -188,7 +188,7 @@ dialog.confirm .row { margin-top: 20px; }
 @media (max-width: 560px) {
   .tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .tabs button { padding: 6px 4px; }
-  .bar { gap: 0; padding: 4px 2px; }
+  .bar { gap: 0; padding: 4px clamp(2px, calc((100vw - 320px) * .4), 16px); }
   .bar nav { flex: 1 1 0; }
   .bar nav a { flex: 1 1 auto; padding: 0 2px; font-size: 15px; }
   .bar .btn { min-width: 44px; padding: 8px 6px; font-size: 15px; }
