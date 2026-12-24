@@ -25,11 +25,12 @@ else {
     names.map((name) => ({ id: `upload-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, game, kind, name, file: 'kartu.png', version: 1 }))));
   writeFileSync(join(data, 'uploads', 'index.json'), JSON.stringify(uploads));
 }
-const base = 'http://localhost:3199';
+const port = process.env.E2E_PORT ?? '3199';
+const base = `http://localhost:${port}`;
 
 let server!: ChildProcess;
 async function boot() {
-  server = spawn('node', ['server/index.ts'], { cwd: root, env: { ...process.env, PORT: '3199', OVERLAY_DATA: data, OVERLAY_PIN: '424242' }, stdio: ['ignore', 'ignore', 'inherit'] });
+  server = spawn('node', ['server/index.ts'], { cwd: root, env: { ...process.env, PORT: port, OVERLAY_DATA: data, OVERLAY_PIN: '424242' }, stdio: ['ignore', 'ignore', 'inherit'] });
   for (let i = 0; i < 50; i++) { try { await fetch(`${base}/api/info`); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
   throw new Error('server tidak hidup');
 }
