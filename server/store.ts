@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { randomInt } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readJson, writeAtomic } from './files.ts';
-import { initialState, reduce, restore, type Action, type MatchState } from '../shared/game.ts';
+import { MAX_SCORE, initialState, reduce, restore, type Action, type GameId, type MatchState } from '../shared/game.ts';
 
 const HISTORY = 100;
 const SAVE_DELAY_MS = 100;
@@ -23,10 +23,20 @@ function load(file: string): MatchState {
   }
 }
 
+type Tap = { game: GameId; side: number; delta: number };
+/** Satu aksi operator: keadaan sebelumnya, dan ketukan pemain yang masuk sesudahnya. */
+type Step = { state: MatchState; key: string | null; at: number; swapped: boolean; taps: Tap[] };
+
+function addTap(taps: Tap[], tap: Tap) {
+  const same = taps.find((t) => t.game === tap.game && t.side === tap.side);
+  if (same) same.delta += tap.delta;
+  else taps.push(tap);
+}
+
 /** Satu sumber kebenaran untuk skor. Ketukan beruntun digabung menjadi satu penulisan ke disk. */
 export class Store {
   state: MatchState;
-  private history: { state: MatchState; tap: string | null; at: number }[] = [];
+  private history: Step[] = [];
   private listeners = new Set<() => void>();
   private file: string;
   private saved: MatchState;
@@ -43,27 +53,40 @@ export class Store {
   get canUndo() { return this.history.length > 0; }
   onChange(fn: () => void) { this.listeners.add(fn); }
 
-  dispatch(action: Action) {
+  /** `fromPlayer`: ketukan dari HP. Tidak menjadi langkah Undo, dan tetap berlaku saat operator menekan Undo. */
+  dispatch(action: Action, fromPlayer = false) {
     const next = reduce(this.state, action);
     // Aksi yang tidak mengubah apa pun tidak boleh menjadi langkah Undo kosong.
     if (next === this.state || isDeepStrictEqual(next, this.state)) return;
-    const tap = action.type === 'score' ? `${action.game}|${action.side}` : null;
     const last = this.history.at(-1);
-    const now = Date.now();
-    // Ketukan beruntun di sisi yang sama dihitung satu langkah Undo.
-    if (tap && last?.tap === tap && now - last.at < TAP_MERGE_MS) last.at = now;
-    else this.history.push({ state: this.state, tap, at: now });
-    if (this.history.length > HISTORY) {
-      // Ketukan pemain dibuang lebih dulu, supaya langkah operator tidak terdorong keluar.
-      const oldestTap = this.history.findIndex((h) => h.tap !== null);
-      this.history.splice(Math.max(0, oldestTap), 1);
+    if (fromPlayer && action.type === 'score') {
+      const { game, side } = action;
+      if (last) addTap(last.taps, { game, side, delta: next.boards[game].scores[side] - this.state.boards[game].scores[side] });
+      return this.commit(next);
     }
+    const key = action.type === 'score' ? `${action.game}|${action.side}` : null;
+    const now = Date.now();
+    // Ketukan operator yang beruntun di sisi yang sama dihitung satu langkah Undo.
+    if (key && last?.key === key && now - last.at < TAP_MERGE_MS) last.at = now;
+    else this.history.push({ state: this.state, key, at: now, swapped: action.type === 'swapSides', taps: [] });
+    if (this.history.length > HISTORY) this.history.shift();
     this.commit(next);
   }
 
+  /** Membatalkan aksi operator terakhir, lalu memasang kembali ketukan pemain yang masuk sesudahnya. */
   undo() {
-    const previous = this.history.pop();
-    if (previous) this.commit(previous.state);
+    const step = this.history.pop();
+    if (!step) return;
+    const boards = { ...step.state.boards };
+    const earlier = this.history.at(-1);
+    for (const tap of step.taps) {
+      // Setelah "Tukar sisi", sisi 0 adalah pemain yang sebelumnya di sisi 1.
+      const side = step.swapped ? 1 - tap.side : tap.side;
+      const board = boards[tap.game];
+      boards[tap.game] = { ...board, scores: board.scores.map((n, i) => (i === side ? Math.min(MAX_SCORE, Math.max(0, n + tap.delta)) : n)) };
+      if (earlier) addTap(earlier.taps, { ...tap, side });
+    }
+    this.commit({ ...step.state, boards });
   }
 
   private commit(next: MatchState) {

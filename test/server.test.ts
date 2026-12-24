@@ -220,22 +220,61 @@ test('file data yang rusak tidak menghalangi server menyala', async (t) => {
   if (pin) process.env.OVERLAY_PIN = pin;
 });
 
-test('undo: ketukan beruntun satu langkah, aksi kosong tidak dihitung, langkah operator tidak hilang', (t) => {
+test('undo hanya membatalkan aksi operator; ketukan pemain tetap terhitung', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
   const store = new Store(dir);
   t.after(async () => { await store.flush(); rmSync(dir, { recursive: true, force: true }); });
+  const tap = (side: number, delta = 1) => store.dispatch({ type: 'score', game: 'riftbound', side, delta }, true);
+  const scores = () => store.state.boards.riftbound.scores.slice(0, 2);
+
+  tap(0);
+  assert.equal(store.canUndo, false);
   store.dispatch({ type: 'setName', seat: 0, name: 'Budi' });
-  store.dispatch({ type: 'resetScores' });
-  store.dispatch({ type: 'setNumber', field: 'target', value: 8 });
-  for (let i = 0; i < 300; i++) store.dispatch({ type: 'score', game: 'riftbound', side: i % 2, delta: 1 });
-  assert.equal(store.state.boards.riftbound.scores[0], 150);
-  let steps = 0;
-  while (store.canUndo) { store.undo(); steps++; }
-  assert.equal(store.state.names[0], 'Pemain 1');
-  assert.ok(steps <= 100);
-  for (let i = 0; i < 5; i++) store.dispatch({ type: 'score', game: 'riftbound', side: 0, delta: 1 });
+  store.dispatch({ type: 'setNumber', field: 'target', value: 8 }); // tidak mengubah apa pun
+  for (let i = 0; i < 300; i++) tap(i % 2);
   store.undo();
-  assert.equal(store.state.boards.riftbound.scores[0], 0);
+  assert.equal(store.state.names[0], 'Pemain 1');
+  assert.deepEqual(scores(), [151, 150]);
+  assert.equal(store.canUndo, false);
+
+  // Ketukan ikut pemainnya walau sisi ditukar, dan bertahan setelah beberapa kali Undo.
+  store.dispatch({ type: 'setScore', game: 'riftbound', side: 0, value: 10 });
+  store.dispatch({ type: 'swapSides' });
+  tap(0, 2);
+  assert.deepEqual(scores(), [152, 10]);
+  store.undo();
+  assert.deepEqual(scores(), [10, 152]);
+  tap(0, -3);
+  store.undo();
+  assert.deepEqual(scores(), [148, 152]);
+
+  // Ketukan operator sendiri yang beruntun adalah satu langkah.
+  for (let i = 0; i < 5; i++) store.dispatch({ type: 'score', game: 'riftbound', side: 0, delta: 1 });
+  tap(0);
+  store.undo();
+  assert.deepEqual(scores(), [149, 152]);
+
+  // Pindah game lalu dibatalkan: ketukan di game itu tidak hilang.
+  store.dispatch({ type: 'setGame', game: 'fab' });
+  store.dispatch({ type: 'score', game: 'fab', side: 0, delta: -4 }, true);
+  store.undo();
+  assert.equal(store.state.game, 'riftbound');
+  assert.equal(store.state.boards.fab.scores[0], 36);
+});
+
+test('undo lewat WebSocket membedakan HP dan operator', async (t) => {
+  const { host } = await start(t);
+  const [op, phone] = await Promise.all([client(host), client(host)]);
+  op.send({ type: 'auth', pin: PIN });
+  await op.until((m) => m.type === 'auth');
+  op.send(score(5));
+  await phone.until((m) => m.state?.boards.riftbound.scores[0] === 5);
+  phone.send(score(1));
+  await op.until((m) => m.state?.boards.riftbound.scores[0] === 6);
+  op.send({ type: 'undo' });
+  const m = await phone.until((m) => m.state?.boards.riftbound.scores[0] === 1);
+  assert.equal(m.canUndo, false);
+  op.close(); phone.close();
 });
 
 test('upload terpotong atau terlalu besar selalu ditolak', async (t) => {

@@ -51,7 +51,7 @@ Gambar kartu tidak disertakan di repo ini; tiap pengguna mengunduhnya dari sumbe
 
 ## Perlu diketahui
 
-- Siapa pun di Wi-Fi yang sama bisa mengubah skor. Pakai Wi-Fi khusus staf dan pemain bila perlu; operator bisa menekan Undo.
+- Siapa pun di Wi-Fi yang sama bisa mengubah skor. Pakai Wi-Fi khusus staf dan pemain bila perlu; operator bisa mengoreksi angkanya di `/control`.
 - PIN dan skor dikirim lewat HTTP biasa. Jangan buka port ini ke internet.
 - Set baru rilis: jalankan lagi `npm run cards -- --images`, lalu script background, lalu restart server.
 - PIN ada di `data/config.json`. Hapus file itu untuk membuat PIN baru.

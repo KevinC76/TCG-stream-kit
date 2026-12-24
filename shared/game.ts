@@ -78,7 +78,7 @@ export type Action =
   | { type: 'addLogo'; url: string }
   | { type: 'removeLogo'; url: string };
 
-const MAX_SCORE = 999;
+export const MAX_SCORE = 999;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const text = (v: unknown, max = 40) => (typeof v === 'string' ? v.slice(0, max) : null);

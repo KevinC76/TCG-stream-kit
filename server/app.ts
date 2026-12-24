@@ -96,7 +96,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (msg.type === 'action' && msg.action && typeof msg.action === 'object') {
         // Tanpa PIN, hanya tambah/kurang skor yang diizinkan.
         if (msg.action.type !== 'score' && !operator) return send(ws, { type: 'error', message: 'Butuh PIN operator.' });
-        return store.dispatch(msg.action);
+        return store.dispatch(msg.action, !operator);
       }
       if (msg.type === 'undo') return operator ? store.undo() : send(ws, { type: 'error', message: 'Butuh PIN operator.' });
     });

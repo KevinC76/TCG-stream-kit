@@ -56,7 +56,8 @@ Pakai dua Browser source, bukan `/overlay`:
 - **Menang game** menambah game win dan mengembalikan skor ke awal. Ganti legend, hero, atau battlefield setelahnya bila perlu.
 - **Menang ronde** menambah round win dan mengosongkan game win.
 - Angka game wins dan round wins juga bisa diketik langsung atau diubah dengan tombol − dan +.
-- Salah tekan: klik **Undo**.
+- Salah tekan di `/control`: klik **Undo**. Hanya aksi operator yang dibatalkan; ketukan pemain dari HP tetap terhitung.
+- Pemain salah menekan di HP: pemain menekan tombol sebaliknya, atau operator mengetik skor yang benar di `/control`.
 
 ## Kalau ada masalah
 

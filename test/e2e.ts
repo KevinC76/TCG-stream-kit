@@ -174,8 +174,10 @@ try {
   await life.pressSequentially('5');
   await life.press('Enter');
   await ovScore(0, 25);
+  await minus.tap();
+  await ovScore(0, 24);
   await op.getByRole('button', { name: 'Undo' }).click();
-  await ovScore(0, 32);
+  await ovScore(0, 31); // isian operator batal, ketukan HP tetap terhitung
   step('isian operator tidak ditimpa ketukan HP');
   await pick(0, 0, 'Bravo');
   await pick(1, 0, 'Arakni');
