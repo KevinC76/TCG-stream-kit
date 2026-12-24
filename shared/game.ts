@@ -38,8 +38,8 @@ export interface Board {
   battlefields: (CardRef | null)[][];
 }
 
-/** show = face up, back = face down, off = not on the overlay. */
-export type SpotMode = 'show' | 'back' | 'off';
+/** show = face up, back = face down. The spotlight is always on the overlay. */
+export type SpotMode = 'show' | 'back';
 
 export interface MatchState {
   game: GameId;
@@ -88,8 +88,7 @@ const put = <T>(list: T[], i: number, value: T): T[] => list.map((v, n) => (n ==
 const english = (v: unknown) => (typeof v === 'string' ? v.replace(/^Pemain (\d)$/, 'Player $1').replace(/^Ronde (\d+)$/, 'Round $1') : v);
 const defaultNames = () => ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
 const noFields = (): Board['battlefields'] => Array.from({ length: MAX_SEATS }, () => Array(FIELDS).fill(null));
-/** A card removed from the overlay on purpose stays removed. */
-const closed = (mode: SpotMode = 'back'): MatchState['spotlight'] => ({ card: null, mode: mode === 'off' ? 'off' : 'back' });
+const closed = (): MatchState['spotlight'] => ({ card: null, mode: 'back' });
 
 function newBoard(f: Format): Board {
   return {
@@ -156,7 +155,7 @@ export function restore(saved: any): MatchState {
     logos: (Array.isArray(saved.logos) ? saved.logos : [saved.logo]).map(localUrl).filter((u: string | null): u is string => u !== null).slice(0, MAX_LOGOS),
     names: pad(saved.names, base.names).map((n) => english(n) as string), gameWins: pad(saved.gameWins, base.gameWins), roundWins: pad(saved.roundWins, base.roundWins),
     boards,
-    spotlight: { card: cleanCard(saved.spotlight?.card), mode: ['show', 'back', 'off'].includes(mode) ? mode : 'back' },
+    spotlight: { card: cleanCard(saved.spotlight?.card), mode: mode === 'show' ? 'show' : 'back' },
   };
 }
 
@@ -193,7 +192,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
       if (a.game !== s.game || !isSide(a.side) || !isInt(a.value)) return s;
       return withBoard({ scores: put(board.scores, a.side, clamp(a.value, 0, MAX_SCORE)) });
     case 'setGame':
-      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed(s.spotlight.mode) };
+      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed() };
     case 'setFormat': {
       const next = findFormat(s.game, a.format);
       if (!next || next.id === board.format) return s;
@@ -255,7 +254,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
     case 'newMatch':
       return {
         ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: noFields() }),
-        names: defaultNames(), gameWins: fill(0), roundWins: fill(0), spotlight: closed(s.spotlight.mode),
+        names: defaultNames(), gameWins: fill(0), roundWins: fill(0), spotlight: closed(),
       };
     case 'swapSides': {
       if (sides !== 2) return s;
@@ -271,7 +270,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
       return { ...s, spotlight: { card, mode: card ? 'show' : 'back' } };
     }
     case 'spotlightMode':
-      if (!['show', 'back', 'off'].includes(a.mode) || (a.mode === 'show' && !s.spotlight.card)) return s;
+      if (!['show', 'back'].includes(a.mode) || (a.mode === 'show' && !s.spotlight.card)) return s;
       return { ...s, spotlight: { ...s.spotlight, mode: a.mode } };
     case 'addLogo': {
       const url = localUrl(a.url);

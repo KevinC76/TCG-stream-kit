@@ -86,14 +86,14 @@ test('2v2: teams share a score, each player has a legend, sides swap by team', (
   assert.equal(reduce(s, { type: 'score', game: 'riftbound', side: 2, delta: 1 }), s);
 });
 
-test('spotlight: face down, face up, removed', () => {
+test('spotlight: face down and face up only', () => {
   const s = initialState();
   assert.equal(s.spotlight.mode, 'back');
   assert.equal(reduce(s, { type: 'spotlightMode', mode: 'show' }), s);
   const open = reduce(s, { type: 'spotlight', card });
   assert.equal(open.spotlight.mode, 'show');
   assert.equal(reduce(open, { type: 'spotlightMode', mode: 'back' }).spotlight.card?.name, 'Annie');
-  assert.equal(reduce(open, { type: 'spotlightMode', mode: 'off' }).spotlight.mode, 'off');
+  assert.equal(reduce(open, { type: 'spotlightMode', mode: 'off' } as unknown as Action), open);
 });
 
 test('state from the two-player version still loads', () => {
@@ -144,8 +144,8 @@ test('game wins never exceed the games needed', () => {
   assert.equal(s.gameWins[0], 1);
 });
 
-test('a card removed from the overlay stays removed in a new match', () => {
-  assert.equal(run({ type: 'spotlightMode', mode: 'off' }, { type: 'newMatch' }).spotlight.mode, 'off');
+test('a spotlight hidden by an older version comes back face down', () => {
+  assert.equal(restore({ game: 'fab', spotlight: { card, mode: 'off' } }).spotlight.mode, 'back');
   assert.equal(run({ type: 'spotlight', card }, { type: 'setGame', game: 'fab' }).spotlight.mode, 'back');
 });
 

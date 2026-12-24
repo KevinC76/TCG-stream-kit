@@ -126,7 +126,7 @@ function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotligh
   const back = useBack(game);
   const src = open ? card.image : null;
   return (
-    <div className={`ov-spot ${mode === 'off' ? 'off' : ''} ${open ? 'in' : ''}`}>
+    <div className={`ov-spot ${open ? 'in' : ''}`}>
       <Flip id={open ? `${card.id}|${src}` : back} src={open ? src : back} className="ov-spot-card">
         {open ? (src ? <Picture key={src} src={src} fallback={<p>{card.name}</p>} /> : <p>{card.name}</p>) : <Back src={back} />}
       </Flip>

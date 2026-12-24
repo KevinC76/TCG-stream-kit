@@ -256,7 +256,7 @@ export function Control() {
   const g = GAMES[s.game];
   const { board, format, sides, character } = table(s);
   const { spotlight } = s;
-  const spotText = { show: 'shown on stream', back: 'face down', off: 'removed from the overlay' }[spotlight.mode];
+  const spotText = { show: 'shown on stream', back: 'face down' }[spotlight.mode];
   // Laptops can type right away; on phones the keyboard would cover the card buttons.
   const focusSearch = () => { if (matchMedia('(pointer: fine)').matches) setTimeout(() => document.querySelector<HTMLInputElement>('#cards input[type=search]')?.focus({ preventScroll: true })); };
   const played = s.gameWins.some((n) => n > 0);
@@ -339,7 +339,6 @@ export function Control() {
             <span>{spotlight.card ? `${spotlight.card.name}: ${spotText}` : `Card ${spotText}. Click a card to show it on stream.`}</span>
             {spotlight.card && spotlight.mode !== 'show' && <button className="btn primary" onClick={() => m.act({ type: 'spotlightMode', mode: 'show' })}>Show card</button>}
             {spotlight.mode !== 'back' && <button className={`btn ${spotlight.mode === 'show' ? 'primary' : ''}`} onClick={() => m.act({ type: 'spotlightMode', mode: 'back' })}>Turn face down</button>}
-            {spotlight.mode !== 'off' && <button className="btn" onClick={() => m.act({ type: 'spotlightMode', mode: 'off' })}>Remove from overlay</button>}
           </div>
           <Gallery key={s.game} game={s.game} kind="card" library={m.library} selected={spotlight.mode === 'show' ? spotlight.card?.id : undefined} onPick={(card) => m.act({ type: 'spotlight', card })} />
         </section>

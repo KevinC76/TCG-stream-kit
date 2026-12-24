@@ -53,7 +53,7 @@ Use two Browser sources instead of `/overlay`:
 - Choose the **Format** in the Match section. Changing it resets the score and game wins.
 - To change a player's legend, hero, commander, partner or key card, click **Choose** or **Change** in that player's panel.
 - In Flesh and Blood and Magic, hold + or − on the phone to change the score by 5.
-- Cards that are not being shown appear face down. Use **Remove from overlay** if the card is in the way.
+- Use Card spotlight to show the card a player is playing. When no card is shown, it appears face down.
 - **Win game** adds a game win and resets the score. Change the main card or battlefields afterwards if needed.
 - **Win round** adds a round win and clears game wins.
 - You can also type game wins and round wins directly, or change them with − and +.

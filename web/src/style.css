@@ -304,7 +304,6 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 
 /* The card has its own column, so its size is the same face up or face down. */
 .ov-spot { flex: none; width: 100%; min-height: 532px; display: grid; place-items: center; transition: opacity .3s; }
-.ov-spot.off { opacity: 0; }
 .ov-spot img { display: block; max-height: 532px; max-width: 420px; border-radius: 18px; box-shadow: 0 12px 26px rgb(0 0 0 / .6); }
 .ov-spot .ov-back { width: 380px; border: 0; }
 .ov-spot .ov-back img { max-height: none; }
