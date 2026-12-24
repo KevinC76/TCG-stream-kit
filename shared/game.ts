@@ -11,7 +11,7 @@ export const GAMES = {
 
 export type GameId = keyof typeof GAMES;
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
-export const isGame = (v: unknown): v is GameId => typeof v === 'string' && Object.hasOwn(GAMES, v);
+export const isGame = (v: unknown): v is GameId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(GAMES, v);
 
 export const MAX_SEATS = 4;
 /** Setiap pemain Riftbound membawa tiga battlefield. */

@@ -226,6 +226,7 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .team .ov-id strong.long { -webkit-line-clamp: 1; line-height: 1.2; }
 .ov-id span { font-size: 20px; font-weight: 600; color: var(--dim); min-height: 1.3em; }
 .ov-score { position: relative; flex: none; width: 118px; height: 100%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-size: 80px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.ov-score.wide > span { font-size: .78em; }
 .ov-score .hit { animation: hit .32s cubic-bezier(.2, .9, .3, 1); }
 .ov-score em { position: absolute; z-index: 2; bottom: calc(100% + 16px); padding: 2px 18px; border-radius: 6px; font-style: normal; font-size: 44px; background: var(--ink); color: var(--paper); animation: rise .25s ease-out; }
 .ov-score em.down { background: #b3261e; color: #fff; } .ov-score em.up { background: #1f7a45; color: #fff; }

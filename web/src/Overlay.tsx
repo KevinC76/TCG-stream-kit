@@ -28,7 +28,7 @@ function Counter({ value, scope }: { value: number; scope: string }) {
   }, [value, scope]);
   useEffect(() => { if (!beat) return; const t = setTimeout(() => setDelta(0), 1600); return () => clearTimeout(t); }, [beat]);
   return (
-    <div className="ov-score">
+    <div className={`ov-score ${value > 99 ? 'wide' : ''}`}>
       <span key={beat} className={beat ? 'hit' : ''}>{value}</span>
       {delta !== 0 && <em className={delta > 0 ? 'up' : 'down'}>{delta > 0 ? `+${delta}` : `−${-delta}`}</em>}
     </div>
