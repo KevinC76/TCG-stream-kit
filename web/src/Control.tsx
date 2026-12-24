@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FORMATS } from '../../shared/formats.ts';
 import { GAMES, GAME_IDS, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { ColorFilter } from './ColorFilter.tsx';
 import { Credit } from './Credit.tsx';
 import { upload, useMatch } from './useMatch.ts';
 
@@ -40,7 +41,7 @@ function Stepper({ label, value, onSet, onAdd }: { label: string; value: number;
 /** Galeri memakai gambar kecil; gambar penuh hanya diambil untuk stream. */
 const thumb = (src: string) => (src.startsWith('/img/card/') ? `${src}?s=1` : src);
 
-function useCards(game: GameId, kind: Kind, query: string, version: number) {
+function useCards(game: GameId, kind: Kind, query: string, colors: string, version: number) {
   const [result, set] = useState<{ cards: Found[]; error: string; loading: boolean }>({ cards: [], error: '', loading: true });
   useEffect(() => {
     const abort = new AbortController();
@@ -48,14 +49,14 @@ function useCards(game: GameId, kind: Kind, query: string, version: number) {
     set({ cards: [], error: '', loading: true });
     const t = setTimeout(() => {
       // Kartu biasa mencari di seluruh katalog; battlefield dan legend ikut bisa di-spotlight.
-      const params = new URLSearchParams({ q: query, ...(kind === 'card' ? {} : { kind }) });
+      const params = new URLSearchParams({ q: query, ...(kind === 'card' ? {} : { kind }), ...(colors && { colors }) });
       fetch(`/api/cards/${game}?${params}`, { signal: abort.signal })
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error())))
         .then((cards) => set({ cards, error: '', loading: false }))
         .catch(() => abort.signal.aborted || set({ cards: [], error: 'Daftar kartu tidak bisa dimuat.', loading: false }));
     }, game === 'mtg' ? 450 : 150);
     return () => { clearTimeout(t); abort.abort(); };
-  }, [game, kind, query, version]);
+  }, [game, kind, query, colors, version]);
   return result;
 }
 
@@ -85,12 +86,16 @@ function Uploader({ game, kind, replace, onDone }: { game: GameId; kind: Kind; r
 
 function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind: Kind; library: number; onPick: (c: Found) => void; selected?: string }) {
   const [query, setQuery] = useState('');
+  const [colors, setColors] = useState<string[]>([]);
+  // Battlefield dan hero FAB tidak punya warna.
+  const colored = kind === 'card' || (kind === 'character' && game !== 'fab');
   const [replace, setReplace] = useState<Found | null>(null);
-  const { cards, error, loading } = useCards(game, kind, query, library);
-  const empty = error || (loading ? 'Mencari…' : game === 'mtg' && query.trim().length < 2 ? 'Ketik minimal 2 huruf nama kartu.' : 'Tidak ada kartu yang cocok.');
+  const { cards, error, loading } = useCards(game, kind, query, colors.join(','), library);
+  const empty = error || (loading ? 'Mencari…' : game === 'mtg' && query.trim().length < 2 && !colors.length ? 'Ketik minimal 2 huruf nama kartu atau pilih warna.' : 'Tidak ada kartu yang cocok.');
   return (
     <div className="gallery">
       <input type="search" placeholder="Cari nama kartu" aria-label="Cari nama kartu" value={query} onChange={(e) => setQuery(e.target.value)} />
+      {colored && <ColorFilter game={game} selected={colors} onChange={setColors} />}
       {cards.length === 0 ? <p className="muted">{empty}</p> : (
         <ul className={`cards ${kind}`}>
           {cards.map((c) => (
@@ -104,6 +109,7 @@ function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind
           ))}
         </ul>
       )}
+      {kind === 'card' && cards.length >= 60 && <p className="hint">Hanya 60 kartu pertama yang tampil. Ketik sebagian nama untuk mempersempit.</p>}
       <details open={replace !== null} onToggle={(e) => !e.currentTarget.open && setReplace(null)}>
         <summary>Upload gambar sendiri</summary>
         <Uploader key={replace?.id ?? 'new'} game={game} kind={kind} replace={replace} onDone={(c) => { setReplace(null); onPick(c); }} />

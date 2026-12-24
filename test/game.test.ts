@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { toggleColor } from '../shared/colors.ts';
 import { FORMATS } from '../shared/formats.ts';
 import { GAME_IDS, initialState, reduce, restore, table, type Action, type MatchState } from '../shared/game.ts';
 
@@ -114,4 +115,12 @@ test('tiga battlefield per pemain, slot keempat ditolak', () => {
   const s = run(set(0), set(1), set(2));
   assert.deepEqual(s.boards.riftbound.battlefields.map((f) => f.filter(Boolean).length), [0, 3, 0, 0]);
   assert.equal(reduce(s, set(3)), s);
+});
+
+test('filter warna: gabungan, dan pilihan yang berdiri sendiri', () => {
+  assert.deepEqual(toggleColor('mtg', ['r'], 'g'), ['r', 'g']);
+  assert.deepEqual(toggleColor('mtg', ['r', 'g'], 'c'), ['c']);
+  assert.deepEqual(toggleColor('mtg', ['c'], 'w'), ['w']);
+  assert.deepEqual(toggleColor('fab', ['red'], 'blue'), ['blue']);
+  assert.deepEqual(toggleColor('fab', ['blue'], 'blue'), []);
 });

@@ -13,9 +13,24 @@ async function get(url: string) {
   return res;
 }
 const json = async (url: string): Promise<any> => (await get(url)).json();
-const text = async (url: string) => (await get(url)).text();
 
-interface RbRow { code: string; name: string; type: string; set: string; image: string; artist?: string; rank: number }
+/** Sumber besar bisa sangat lambat: selama data masih mengalir ditunggu, dan dihentikan bila diam 30 detik. */
+async function text(url: string) {
+  const stop = new AbortController();
+  let idle = setTimeout(() => stop.abort(), 30_000);
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(480_000)]) });
+  if (!res.ok || !res.body) throw new Error(`${url}: ${res.status}`);
+  const parts: Uint8Array[] = [];
+  try {
+    for await (const part of res.body) { parts.push(part); clearTimeout(idle); idle = setTimeout(() => stop.abort(), 30_000); }
+  } finally { clearTimeout(idle); }
+  return Buffer.concat(parts).toString('utf8');
+}
+
+interface RbRow { code: string; name: string; type: string; set: string; image: string; artist?: string; rank: number; colors: string[] }
+
+/** Logo domain diambil dari galeri resmi. */
+const riftboundIcons: Record<string, string> = {};
 
 /** Galeri resmi Riot memuat set terbaru lebih cepat daripada Riftcodex. */
 async function officialGallery(): Promise<RbRow[]> {
@@ -28,10 +43,12 @@ async function officialGallery(): Promise<RbRow[]> {
     // Sebagian kartu belum diberi jenis oleh Riot; tetap dimasukkan sebagai kartu biasa.
     const type = c.cardType?.type?.[0]?.label ?? 'Card';
     const champion = type === 'Legend' ? c.tags?.tags?.at(-1) : null;
+    const domains: any[] = c.domain?.values ?? [];
+    for (const d of domains) if (d.icon?.url) riftboundIcons[d.id] = d.icon.url;
     const [number, total] = c.publicCode.split('-')[1].split('/');
     return [{
       code: c.publicCode.toLowerCase().replace('/', '-'), name: champion ? `${champion} - ${c.name}` : c.name, type,
-      set: c.set.value.label, image: c.cardImage.url, artist: c.illustrator?.values?.[0]?.label,
+      set: c.set.value.label, image: c.cardImage.url, artist: c.illustrator?.values?.[0]?.label, colors: domains.map((d) => d.id),
       rank: (number.includes('*') ? 8 : 0) + (parseInt(number) > Number(total) ? 4 : 0),
     }];
   });
@@ -45,7 +62,7 @@ async function riftcodex(): Promise<RbRow[]> {
     raw.push(...d.items);
   }
   return raw.filter((c) => c.media?.image_url).map((c) => ({
-    code: c.riftbound_id, name: c.name.split(' (')[0], type: c.classification.type, set: c.set.label, image: c.media.image_url, artist: c.media.artist,
+    code: c.riftbound_id, name: c.name.split(' (')[0], type: c.classification.type, set: c.set.label, image: c.media.image_url, artist: c.media.artist, colors: (c.classification.domain ?? []).map((d: string) => d.toLowerCase()),
     // Pilih cetakan biasa, lalu nama yang memuat nama champion.
     rank: (c.metadata.signature ? 8 : 0) + (c.metadata.overnumbered ? 4 : 0) + (c.metadata.alternate_art ? 2 : 0) + (c.classification.type === 'Legend' && !c.name.includes(' - ') ? 1 : 0),
   }));
@@ -67,12 +84,13 @@ async function riftbound(): Promise<CatalogCard[]> {
     const prev = best.get(id);
     const name = (prev && c.type === 'Legend' && prev.card.name.length > c.name.length ? prev.card.name : c.name).replace(/^Yordle, /, '');
     const card: CatalogCard = {
-      id, name, detail: `${c.type} · ${c.set}`, source: c.image, credit: c.artist,
+      id, name, detail: `${c.type} · ${c.set}`, source: c.image, credit: c.artist, colors: c.colors.length ? c.colors : ['colorless'],
       kind: c.type === 'Legend' ? 'character' : c.type === 'Battlefield' ? 'battlefield' : 'card',
     };
     if (!prev || c.rank < prev.rank) best.set(id, { rank: c.rank, card });
     else prev.card.name = name;
   }
+  await icons('riftbound', riftboundIcons);
   return [...best.values()].map((b) => b.card);
 }
 
@@ -93,7 +111,7 @@ async function fab(): Promise<CatalogCard[]> {
       const p = c.printings.find((x: any) => x.image_url);
       if (!p || found.has(c.unique_id)) continue;
       const pitch = { 1: ' (merah)', 2: ' (kuning)', 3: ' (biru)' }[c.pitch as string] ?? '';
-      found.set(c.unique_id, { id: c.unique_id, name: c.name + pitch, kind: c.types.includes('Hero') ? 'character' : 'card', detail: c.type_text, source: p.image_url, credit: p.artists?.join(', ') });
+      found.set(c.unique_id, { id: c.unique_id, name: c.name + pitch, kind: c.types.includes('Hero') ? 'character' : 'card', detail: c.type_text, source: p.image_url, credit: p.artists?.join(', '), colors: [{ 1: 'red', 2: 'yellow', 3: 'blue' }[c.pitch as string] ?? 'colorless'] });
     }
   }
   return [...found.values()];
@@ -112,8 +130,9 @@ async function duelMasters(): Promise<CatalogCard[]> {
       const source = unxml(block.match(/picurl="([^"]+)"/)?.[1] ?? '') || null;
       if (!name || found.has(id)) continue;
       const japanese = unxml(block.match(/\(([^()\n]*[\u3040-\u30ff\u4e00-\u9fff][^\n]*)\)<\/text>/)?.[1] ?? '');
+      const colors = [...new Set((block.match(/<colors>(.*?)<\/colors>/)?.[1] ?? '').toLowerCase().match(/[wubrg]/g) ?? [])];
       const type = unxml(block.match(/<maintype>(.*?)<\/maintype>/)?.[1] ?? '');
-      found.set(id, { id, name, kind: 'card', detail: [type, japanese].filter(Boolean).join(' · '), source });
+      found.set(id, { id, name, kind: 'card', detail: [type, japanese].filter(Boolean).join(' · '), source, colors: colors.length ? colors : ['c'] });
     }
   }
   return [...found.values()];
@@ -125,6 +144,23 @@ const BACKS: Record<string, string> = {
   mtg: 'https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg',
   'duel-masters': 'https://upload.wikimedia.org/wikipedia/en/b/b2/Duel_Masters_cardback.jpg',
 };
+
+const wiki = (path: string) => `https://static.wikia.nocookie.net/duelmasters/images/${path}/revision/latest/scale-to-width-down/128`;
+const DM_ICONS = { w: wiki('a/a6/Light.png'), u: wiki('9/9d/Water.png'), b: wiki('c/c0/Darkness.png'), r: wiki('3/30/Fire.png'), g: wiki('a/a7/Nature.png'), c: wiki('3/3c/Zero.png') };
+const MTG_ICONS = Object.fromEntries([...'wubrgc'].map((c) => [c, `https://svgs.scryfall.io/card-symbols/${c.toUpperCase()}.svg`]));
+
+/** Logo untuk filter warna. Bila gagal, aplikasi memakai lingkaran berwarna. */
+async function icons(game: string, urls: Record<string, string>) {
+  mkdirSync(join(dataDir, 'icons'), { recursive: true });
+  await Promise.all(Object.entries(urls).map(async ([id, url]) => {
+    try {
+      const bytes = Buffer.from(await (await get(url)).arrayBuffer());
+      const ext = sniff(bytes) ?? (bytes.toString('utf8', 0, 300).includes('<svg') ? 'svg' : null);
+      if (!ext) throw new Error('bukan gambar');
+      writeFileSync(join(dataDir, 'icons', `${game}-${id}.${ext}`), bytes);
+    } catch (err) { console.warn(`  Logo ${game} ${id} gagal:`, (err as Error).message); }
+  }));
+}
 
 async function backs() {
   mkdirSync(join(dataDir, 'backs'), { recursive: true });
@@ -140,7 +176,9 @@ async function backs() {
 
 const jobs = { riftbound, fab, 'duel-masters': duelMasters };
 let failed = false;
-await Promise.all([backs(), ...Object.entries(jobs).map(async ([game, run]) => {
+/** `npm run cards -- duel-masters` hanya memperbarui satu game. */
+const only = process.argv.slice(2).filter((a) => a in jobs);
+await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_ICONS), ...Object.entries(jobs).filter(([game]) => !only.length || only.includes(game)).map(async ([game, run]) => {
   try {
     const list = await run();
     if (!list.length) throw new Error('daftar kosong');
@@ -153,7 +191,7 @@ await Promise.all([backs(), ...Object.entries(jobs).map(async ([game, run]) => {
   }
 })]);
 // Launcher mengimpor ulang bila versi ini berubah.
-if (!failed) writeFileSync(join(out, 'version'), IMPORT_VERSION);
+if (!failed && !only.length) writeFileSync(join(out, 'version'), IMPORT_VERSION);
 
 if (process.argv.includes('--images')) {
   const cards = new Cards(dataDir);

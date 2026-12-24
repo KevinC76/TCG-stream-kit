@@ -11,7 +11,7 @@ const root = join(import.meta.dirname, '..');
 const shots = process.env.SHOTS ?? join(tmpdir(), 'overlay-shots');
 mkdirSync(shots, { recursive: true });
 const data = mkdtempSync(join(tmpdir(), 'overlay-e2e-'));
-if (process.env.E2E_REAL) for (const d of ['cards', 'cache', 'legends']) symlinkSync(join(root, 'data', d), join(data, d), 'junction');
+if (process.env.E2E_REAL) for (const d of ['cards', 'cache', 'legends', 'icons', 'backs']) symlinkSync(join(root, 'data', d), join(data, d), 'junction');
 else {
   const fixtures = {
     riftbound: { character: ['Miss Fortune - Bounty Hunter', 'Nasus - Curator of the Sands'], battlefield: ['Altar of Blood', "Aspirant's Climb"], card: ['Abandon', 'Bewitching Spirit'] },
@@ -154,6 +154,17 @@ try {
   await overlay.locator('.ov-spot.in img').waitFor({ timeout: 15_000 });
   await shotOverlay('mtg.png');
   step('MTG: pencarian Scryfall dan spotlight');
+  if (process.env.E2E_REAL) {
+    const gallery = op.locator('.panel > .gallery');
+    await gallery.getByRole('searchbox').fill('');
+    await gallery.getByRole('button', { name: 'Merah' }).click();
+    await gallery.getByRole('button', { name: 'Hijau' }).click();
+    await gallery.locator('.cards li').nth(20).waitFor({ timeout: 15000 });
+    assert.equal(await gallery.locator('.colors button[aria-pressed=true] img').count(), 2);
+    await op.screenshot({ path: join(shots, 'filter-mtg.png') });
+    await gallery.getByRole('button', { name: 'Hapus filter' }).click();
+    step('filter warna MTG tanpa mengetik nama');
+  }
   await op.getByRole('button', { name: 'Tutup kartu', exact: true }).last().click();
   await overlay.locator('.ov-spot:not(.in) .ov-back').waitFor();
   step('spotlight berbalik menjadi belakang kartu');

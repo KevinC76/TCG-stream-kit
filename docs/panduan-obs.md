@@ -46,6 +46,7 @@ Pakai dua Browser source, bukan `/overlay`:
 
 ## Saat pertandingan
 
+- Saat mencari kartu spotlight, klik logo warna untuk menyaring: domain, pitch, mana, atau civilization. Dua warna berarti kartu yang punya keduanya. Filter bisa dipakai tanpa mengetik nama.
 - `/control` boleh dibuka di beberapa laptop sekaligus. Perubahan dan upload dari satu laptop langsung muncul di laptop lain.
 - **Format** dipilih di bagian Pertandingan. Mengganti format mengembalikan skor dan game wins ke awal.
 - Di Flesh and Blood dan Magic, tahan + atau − di HP untuk mengubah 5 sekaligus.

@@ -1,3 +1,4 @@
+import { COLORS, parseColors } from '../shared/colors.ts';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -22,7 +23,7 @@ export function lanAddresses(): string[] {
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string }) {
-  const app = Fastify({ bodyLimit: 1024 * 1024 });
+  const app = Fastify({ bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // ID kartu bisa panjang
   const store = new Store(opts.dataDir);
   const cards = new Cards(opts.dataDir);
   const clients = new Set<WebSocket>();
@@ -101,11 +102,11 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
 
   app.get('/api/info', async () => ({ addresses: lanAddresses(), port: opts.port, cards: cards.counts() }));
 
-  app.get<{ Params: { game: string }; Querystring: { q?: string; kind?: string } }>('/api/cards/:game', async (req, reply) => {
+  app.get<{ Params: { game: string }; Querystring: { q?: string; kind?: string; colors?: string } }>('/api/cards/:game', async (req, reply) => {
     const { game } = req.params;
     if (!isGame(game)) return reply.code(404).send({ error: 'Game tidak dikenal.' });
     const kind = (['character', 'battlefield', 'card'] as const).find((k) => k === req.query.kind) ?? null;
-    return cards.search(game, String(req.query.q ?? '').slice(0, 100), kind);
+    return cards.search(game, String(req.query.q ?? '').slice(0, 100), kind, parseColors(game, req.query.colors));
   });
 
   app.post('/api/upload', async (req, reply) => {
@@ -138,6 +139,12 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
 
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'uploads'), prefix: '/img/uploads/', allowedPath: (p) => !p.endsWith('.json') });
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'legends'), prefix: '/img/legends/', decorateReply: false });
+  app.get<{ Params: { game: string; id: string } }>('/img/icon/:game/:id', async (req, reply) => {
+    const { game, id } = req.params;
+    const icon = isGame(game) && COLORS[game].some((c) => c.id === id) ? cards.icon(game, id) : null;
+    if (!icon) return reply.code(404).send({ error: 'Logo belum ada.' });
+    return reply.header('Cache-Control', 'no-cache').sendFile(icon.file, icon.dir);
+  });
   app.get<{ Params: { game: string } }>('/img/back/:game', async (req, reply) => {
     const back = isGame(req.params.game) ? cards.back(req.params.game) : null;
     if (!back) return reply.code(404).send({ error: 'Gambar belakang kartu belum ada.' });

@@ -110,6 +110,14 @@ input[type='file'] { width: 100%; min-width: 0; }
 .spot-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .spot-head h2 { margin-right: auto; }
 .gallery { display: grid; gap: 12px; }
+.colors { display: flex; flex-wrap: wrap; gap: 6px; }
+.colors button { display: flex; align-items: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 6px 12px 6px 8px; border: 2px solid var(--line); border-radius: 22px; background: var(--ink); font-size: 14px; font-weight: 600; }
+.colors button:hover { border-color: var(--dim); }
+.colors button[aria-pressed='true'] { border-color: var(--accent); background: var(--ink-3); }
+.colors img, .colors svg { width: 28px; height: 28px; object-fit: contain; }
+/* Logo Darkness hitam, jadi butuh alas terang. */
+.colors img[src$='duel-masters/b'] { padding: 3px; border-radius: 50%; background: #b9a3cf; }
+.colors .clear { padding: 6px 12px; border-color: transparent; background: none; color: var(--dim); text-decoration: underline; }
 .cards { list-style: none; padding: 4px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); max-height: 60vh; overflow-y: auto; }
 .cards.battlefield { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cards li { display: grid; align-content: start; justify-items: start; }
@@ -130,6 +138,9 @@ dialog .cards { max-height: none; }
 @media (max-width: 560px) {
   .tabs { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
   .tabs button { padding: 6px 4px; }
+  .colors { gap: 4px; }
+  .colors button:not(.clear) { flex: 1 1 0; justify-content: center; min-width: 40px; max-width: 48px; padding: 4px; }
+  .colors span { display: none; }
   .uploader > *, .uploader input:not([type='file']) { width: 100%; }
 }
 dialog::backdrop { background: rgb(0 0 0 / .65); }

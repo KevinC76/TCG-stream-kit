@@ -5,10 +5,10 @@ import { join } from 'node:path';
 import type { CardRef, GameId } from '../shared/game.ts';
 
 export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
-export interface CatalogCard { id: string; name: string; kind: CardKind; detail: string; source: string | null; credit?: string }
+export interface CatalogCard { id: string; name: string; kind: CardKind; detail: string; source: string | null; credit?: string; colors?: string[] }
 
 /** Naikkan bila sumber atau bentuk data kartu berubah. */
-export const IMPORT_VERSION = '2';
+export const IMPORT_VERSION = '3';
 export const USER_AGENT = 'tcg-stream-kit/0.1';
 const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json;q=0.9,*/*;q=0.8' };
 /** Server hanya mengunduh gambar dari host resmi masing-masing dataset. */
@@ -34,7 +34,7 @@ export class Cards {
   constructor(dir: string) {
     this.dir = dir;
     rmSync(join(dir, 'tmp'), { recursive: true, force: true }); // sisa upload yang terputus
-    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
+    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'icons', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
     for (const game of ['riftbound', 'fab', 'duel-masters'] as const) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
@@ -49,27 +49,28 @@ export class Cards {
     return { id: c.id, name: c.name, image, cutout, credit: c.credit, detail: c.detail };
   }
 
-  async search(game: GameId, query: string, kind: CardKind | null) {
+  async search(game: GameId, query: string, kind: CardKind | null, colors: string[] = []) {
     const q = fold(query.trim());
-    const custom = this.uploads
+    // Upload toko tidak punya data warna, jadi hanya muncul tanpa filter.
+    const custom = (colors.length ? [] : this.uploads)
       .filter((u) => u.game === game && u.id.startsWith('upload-') && u.kind !== 'back' && (!kind || u.kind === kind) && fold(u.name).includes(q))
       .map((u) => this.toRef(game, { id: u.id, name: u.name, kind: u.kind, detail: 'Upload toko', source: null }));
-    if (game === 'mtg') return [...custom, ...(q.length < 2 ? [] : await this.scryfall(kind === 'character' ? `${query.trim()} (is:commander or t:planeswalker)` : query.trim(), query.trim())).map((c) => this.toRef(game, c))];
+    if (game === 'mtg') return [...custom, ...(q.length < 2 && !colors.length ? [] : await this.scryfall([query.trim(), kind === 'character' && '(is:commander or t:planeswalker)', colors.length && (colors[0] === 'c' ? 'c:c' : `c>=${colors.join('')}`)].filter(Boolean).join(' '), query.trim(), colors)).map((c) => this.toRef(game, c))];
     const words = q.split(/\s+/).filter(Boolean);
     // Partner Duel Party bisa kreatur apa saja, dan nama Jepangnya ada di detail.
     const dm = game === 'duel-masters';
     if (dm) kind = null;
-    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && words.every((w) => fold(dm ? `${c.name} ${c.detail}` : c.name).includes(w)));
+    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && words.every((w) => fold(dm ? `${c.name} ${c.detail}` : c.name).includes(w)));
     hits.sort((a, b) => Number(fold(b.name).startsWith(q)) - Number(fold(a.name).startsWith(q)) || a.name.localeCompare(b.name));
     return [...custom, ...hits.slice(0, kind && kind !== 'card' ? 200 : 60).map((c) => this.toRef(game, c))];
   }
 
   /** Scryfall membatasi pencarian 2 request/detik, jadi request diantrikan. */
-  private scryfall(search: string, query: string): Promise<CatalogCard[]> {
-    const local = () => [...this.remote.values()].filter((c) => fold(c.name).includes(fold(query))).slice(0, 60);
+  private scryfall(search: string, query: string, colors: string[]): Promise<CatalogCard[]> {
+    const local = () => [...this.remote.values()].filter((c) => fold(c.name).includes(fold(query)) && colors.every((id) => c.colors?.includes(id))).slice(0, 60);
     const run = async () => {
       try {
-        const url = `https://api.scryfall.com/cards/search?unique=cards&order=name&q=${encodeURIComponent(search)}`;
+        const url = `https://api.scryfall.com/cards/search?unique=cards&order=${query ? 'name' : 'edhrec'}&q=${encodeURIComponent(search)}`;
         const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(8000) });
         if (res.status === 404) return [];
         if (!res.ok) throw new Error(`Scryfall ${res.status}`);
@@ -77,10 +78,11 @@ export class Cards {
         const found = data.flatMap((c): CatalogCard[] => {
           const face = c.image_uris ? c : c.card_faces?.[0];
           const source = face?.image_uris?.large;
-          return source ? [{ id: c.id, name: c.name, kind: 'card', detail: c.type_line ?? '', source, credit: c.artist }] : [];
+          const own: string[] = [...new Set<string>([c, ...(c.card_faces ?? [])].flatMap((f) => f.colors ?? []))].map((x) => x.toLowerCase());
+          return source ? [{ id: c.id, name: c.name, kind: 'card', detail: c.type_line ?? '', source, credit: c.artist, colors: own.length ? own : ['c'] }] : [];
         });
         const rank = (c: CatalogCard) => (fold(c.name) === fold(query) ? 0 : fold(c.name).startsWith(fold(query)) ? 1 : 2);
-        found.sort((a, b) => rank(a) - rank(b));
+        if (query) found.sort((a, b) => rank(a) - rank(b));
         for (const c of found) this.remote.set(c.id, c);
         return found.slice(0, 60);
       } catch (err) {
@@ -198,6 +200,12 @@ export class Cards {
     if (up) return { dir: join(this.dir, 'uploads'), file: up.file };
     const file = Object.values(TYPES).map((ext) => `${game}.${ext}`).find((f) => existsSync(join(this.dir, 'backs', f)));
     return file ? { dir: join(this.dir, 'backs'), file } : null;
+  }
+
+  /** Logo warna hasil impor. */
+  icon(game: GameId, id: string): { dir: string; file: string } | null {
+    const file = ['svg', ...Object.values(TYPES)].map((ext) => `${game}-${id}.${ext}`).find((f) => existsSync(join(this.dir, 'icons', f)));
+    return file ? { dir: join(this.dir, 'icons'), file } : null;
   }
 
   counts() { return Object.fromEntries([...this.catalogs].map(([g, c]) => [g, c.length])); }

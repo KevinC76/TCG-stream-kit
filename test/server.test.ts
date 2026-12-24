@@ -1,6 +1,6 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -193,4 +193,18 @@ test('dua operator menekan + round wins bersamaan: keduanya terhitung', async (t
   await a.until((m) => m.state?.roundWins[0] === 2);
   await b.until((m) => m.state?.roundWins[0] === 2);
   a.close(); b.close();
+});
+
+test('filter warna: semua warna yang dipilih harus ada di kartu', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  mkdirSync(join(dir, 'cards'));
+  const make = (name: string, colors: string[]) => ({ id: name, name, kind: 'card', detail: '', source: null, colors });
+  writeFileSync(join(dir, 'cards', 'riftbound.json'), JSON.stringify([make('A', ['fury']), make('B', ['fury', 'mind']), make('C', ['colorless'])]));
+  const { host } = await start(t, dir);
+  const names = async (colors: string) => (await (await fetch(`http://${host}/api/cards/riftbound?colors=${colors}`)).json()).map((c: any) => c.name);
+  assert.deepEqual(await names('fury'), ['A', 'B']);
+  assert.deepEqual(await names('fury,mind'), ['B']);
+  assert.deepEqual(await names('colorless'), ['C']);
+  assert.deepEqual(await names('ngawur'), ['A', 'B', 'C']);
+  assert.equal((await fetch(`http://${host}/img/icon/riftbound/..%2f..%2fconfig`)).status, 404);
 });
