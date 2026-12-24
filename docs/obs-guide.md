@@ -4,7 +4,19 @@
 
 On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).command**. Keep the window open during the stream. Note the PIN and the addresses it shows.
 
-## 2. Add the overlay in OBS
+## 2. Set up OBS
+
+### Automatic (recommended)
+
+1. In OBS, open **Tools** > **WebSocket Server Settings**, check **Enable WebSocket server**, then click **OK**. This is needed once. Keep the password on.
+2. In a terminal in the project folder, run `npm run obs`. It adds these scenes and lists the cameras:
+   - **TCG Match**: the table camera with the overlay on top.
+   - **TCG Starting Soon** and **TCG Break**: a plain screen with text you can edit in OBS.
+3. Choose the table camera with part of its name, for example `npm run obs -- --camera "Logitech"`. If the system asks, allow OBS to use the camera.
+
+It is safe to run again. It only adds what is missing, keeps anything you moved, never deletes your own scenes and never starts a stream. The sound and the streaming account are still set in OBS.
+
+### By hand
 
 1. Select the scene with the table camera.
 2. In the **Sources** panel, click **+**, choose **Browser**, name it `Overlay`, then click **OK**.

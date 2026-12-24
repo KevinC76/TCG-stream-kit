@@ -11,6 +11,7 @@
     "build": "vite build",
     "dev:web": "vite",
     "cards": "node scripts/import-cards.ts",
+    "obs": "node scripts/obs-setup.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
     "e2e": "vite build && node test/e2e.ts"

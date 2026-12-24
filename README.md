@@ -20,7 +20,7 @@ The terminal shows the addresses and the operator PIN.
 - `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`: score on phones, no sign-in.
 - `/overlay`: everything for OBS. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
-How to connect OBS: [docs/obs-guide.md](docs/obs-guide.md).
+`npm run obs` builds the OBS scenes for you. Full steps: [docs/obs-guide.md](docs/obs-guide.md).
 
 ## Formats
 

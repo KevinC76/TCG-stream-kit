@@ -8,13 +8,14 @@ export function writeAtomic(file: string, data: unknown) {
 }
 
 /** Damaged files are set aside so the server can still start. */
-export function readJson<T>(file: string, fallback: T): T {
+export function readJson<T>(file: string, fallback: T, setAside = true): T {
   if (!existsSync(file)) return fallback;
   try {
     const data = JSON.parse(readFileSync(file, 'utf8'));
     if (data === null || Array.isArray(data) !== Array.isArray(fallback)) throw new Error('unexpected content');
     return data as T;
   } catch (err) {
+    if (!setAside) return fallback; // another program's file
     console.warn(`${file} could not be read and was set aside:`, (err as Error).message);
     try { renameSync(file, `${file}.corrupt-${Date.now()}`); } catch { /* carry on with empty data */ }
     return fallback;
