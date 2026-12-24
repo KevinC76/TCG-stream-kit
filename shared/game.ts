@@ -1,110 +1,168 @@
 /** State pertandingan dan aturan perubahannya. Dipakai server, web, dan test. */
+import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
 
 export const GAMES = {
-  riftbound: { label: 'Riftbound', counter: 'Poin', start: 0, character: 'Legend', battlefield: true },
-  fab: { label: 'Flesh and Blood', counter: 'Life', start: 40, character: 'Hero', battlefield: false },
-  mtg: { label: 'Magic: The Gathering', counter: 'Life', start: 20, character: null, battlefield: false },
-  'duel-masters': { label: 'Duel Masters', counter: 'Shield', start: 5, character: null, battlefield: false },
+  riftbound: { label: 'Riftbound', counter: 'Poin', battlefield: true, ko: false },
+  fab: { label: 'Flesh and Blood', counter: 'Life', battlefield: false, ko: true },
+  mtg: { label: 'Magic: The Gathering', counter: 'Life', battlefield: false, ko: true },
+  // Shield 0 belum berarti kalah, jadi tidak ditandai gugur.
+  'duel-masters': { label: 'Duel Masters', counter: 'Shield', battlefield: false, ko: false },
 } as const;
 
 export type GameId = keyof typeof GAMES;
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
 export const isGame = (v: unknown): v is GameId => typeof v === 'string' && Object.hasOwn(GAMES, v);
 
-export type Side = 0 | 1;
-export type Pair<T> = [T, T];
-
+export const MAX_SEATS = 4;
 export interface CardRef { id: string; name: string; image: string | null; cutout?: string | null; credit?: string }
 
+/**
+ * "Seat" adalah kursi pemain (0–3). "Side" adalah pihak yang punya skor: satu pemain,
+ * atau satu tim berisi dua seat. Semua array selalu sepanjang MAX_SEATS.
+ */
 export interface Board {
-  scores: Pair<number>;
+  format: string;
+  players: number;
+  scores: number[];
   /** Life/shield awal; untuk Riftbound selalu 0. */
   start: number;
-  characters: Pair<CardRef | null>;
-  battlefields: Pair<CardRef | null>;
+  /** Poin kemenangan Riftbound. */
+  target: number;
+  /** Jumlah game yang harus dimenangkan (Bo3 = 2). */
+  winsNeeded: number;
+  characters: (CardRef | null)[];
+  battlefields: (CardRef | null)[];
 }
+
+/** show = kartu terbuka, back = tertutup, off = tidak ada di overlay. */
+export type SpotMode = 'show' | 'back' | 'off';
 
 export interface MatchState {
   game: GameId;
-  names: Pair<string>;
+  names: string[];
   eventName: string;
   roundLabel: string;
-  gameWins: Pair<number>;
-  roundWins: Pair<number>;
-  /** Jumlah game yang harus dimenangkan (Bo3 = 2). */
-  winsNeeded: number;
-  /** Poin kemenangan Riftbound. */
-  target: number;
+  gameWins: number[];
+  roundWins: number[];
   boards: Record<GameId, Board>;
-  spotlight: { card: CardRef | null; visible: boolean };
+  spotlight: { card: CardRef | null; mode: SpotMode };
   logo: string | null;
 }
 
 export type Action =
-  | { type: 'score'; game: GameId; side: Side; delta: number }
-  | { type: 'setScore'; side: Side; value: number }
+  | { type: 'score'; game: GameId; side: number; delta: number }
+  | { type: 'setScore'; side: number; value: number }
   | { type: 'setGame'; game: GameId }
-  | { type: 'setName'; side: Side; name: string }
+  | { type: 'setFormat'; format: string }
+  | { type: 'setName'; seat: number; name: string }
   | { type: 'setText'; field: 'eventName' | 'roundLabel'; value: string }
-  | { type: 'setNumber'; field: 'winsNeeded' | 'target' | 'start'; value: number }
-  | { type: 'setWins'; field: 'gameWins' | 'roundWins'; side: Side; value: number }
-  | { type: 'setCard'; slot: 'characters' | 'battlefields'; side: Side; card: CardRef | null }
-  | { type: 'winGame'; side: Side }
-  | { type: 'winRound'; side: Side }
+  | { type: 'setNumber'; field: 'winsNeeded' | 'target' | 'start' | 'players'; value: number }
+  | { type: 'setWins'; field: 'gameWins' | 'roundWins'; side: number; value: number }
+  | { type: 'setCard'; slot: 'characters' | 'battlefields'; seat: number; card: CardRef | null }
+  | { type: 'winGame'; side: number }
+  | { type: 'winRound'; side: number }
   | { type: 'resetScores' }
   | { type: 'newMatch' }
   | { type: 'swapSides' }
   | { type: 'spotlight'; card: CardRef | null }
-  | { type: 'spotlightVisible'; visible: boolean }
+  | { type: 'spotlightMode'; mode: SpotMode }
   | { type: 'setLogo'; url: string | null };
 
 const MAX_SCORE = 999;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const isInt = (v: unknown): v is number => Number.isInteger(v);
-const isSide = (v: unknown): v is Side => v === 0 || v === 1;
 const text = (v: unknown, max = 40) => (typeof v === 'string' ? v.slice(0, max) : null);
+const fill = <T>(value: T): T[] => Array<T>(MAX_SEATS).fill(value);
+const put = <T>(list: T[], i: number, value: T): T[] => list.map((v, n) => (n === i ? value : v));
+const defaultNames = () => ['Pemain 1', 'Pemain 2', 'Pemain 3', 'Pemain 4'];
+const closed = (): MatchState['spotlight'] => ({ card: null, mode: 'back' });
 
-function newBoard(game: GameId): Board {
-  const { start } = GAMES[game];
-  return { scores: [start, start], start, characters: [null, null], battlefields: [null, null] };
+function newBoard(f: Format): Board {
+  return {
+    format: f.id, players: f.players, start: f.start, target: f.target ?? 0, winsNeeded: f.wins,
+    scores: fill(f.start), characters: fill(null), battlefields: fill(null),
+  };
 }
 
 export function initialState(): MatchState {
   return {
     game: 'riftbound',
-    names: ['Pemain 1', 'Pemain 2'],
+    names: defaultNames(),
     eventName: '',
     roundLabel: 'Ronde 1',
-    gameWins: [0, 0],
-    roundWins: [0, 0],
-    winsNeeded: 2,
-    target: 8,
-    boards: Object.fromEntries(GAME_IDS.map((g) => [g, newBoard(g)])) as Record<GameId, Board>,
-    spotlight: { card: null, visible: false },
+    gameWins: fill(0),
+    roundWins: fill(0),
+    boards: Object.fromEntries(GAME_IDS.map((g) => [g, newBoard(FORMATS[g][0])])) as Record<GameId, Board>,
+    spotlight: closed(),
     logo: null,
   };
 }
 
-const put = <T>(pair: Pair<T>, side: Side, value: T): Pair<T> => (side === 0 ? [value, pair[1]] : [pair[0], value]);
-const flip = <T>([a, b]: Pair<T>): Pair<T> => [b, a];
+export interface Table { board: Board; format: Format; sides: number; seatsOf: (side: number) => number[]; character: string | null; battlefield: boolean }
+
+/** Susunan meja untuk game yang sedang aktif. */
+export function table(s: MatchState): Table {
+  const board = s.boards[s.game];
+  const format = formatOf(s.game, board.format);
+  return {
+    board, format,
+    sides: format.team ? 2 : board.players,
+    seatsOf: (side) => (format.team ? [side * 2, side * 2 + 1] : [side]),
+    character: format.character ?? null,
+    battlefield: GAMES[s.game].battlefield,
+  };
+}
+
+/** Melengkapi state dari versi lama atau file yang tidak utuh. */
+export function restore(saved: any): MatchState {
+  const base = initialState();
+  if (!isGame(saved?.game)) throw new Error('game tidak dikenal');
+  const pad = <T>(list: unknown, fallback: T[]): T[] => fallback.map((v, i) => (Array.isArray(list) && list[i] != null ? (list[i] as T) : v));
+  const boards = { ...base.boards };
+  for (const g of GAME_IDS) {
+    const old = saved.boards?.[g];
+    if (!old) continue;
+    const fresh = newBoard(formatOf(g, old.format));
+    const num = (v: unknown, d: number) => (isInt(v) ? v : d);
+    boards[g] = {
+      format: fresh.format,
+      players: clamp(num(old.players, fresh.players), 2, MAX_SEATS),
+      start: num(old.start, fresh.start), target: num(old.target, fresh.target), winsNeeded: num(old.winsNeeded, fresh.winsNeeded),
+      scores: pad(old.scores, fresh.scores), characters: pad(old.characters, fresh.characters), battlefields: pad(old.battlefields, fresh.battlefields),
+    };
+  }
+  const mode = saved.spotlight?.mode;
+  return {
+    ...base,
+    game: saved.game,
+    eventName: text(saved.eventName, 60) ?? '', roundLabel: text(saved.roundLabel, 60) ?? base.roundLabel, logo: localUrl(saved.logo),
+    names: pad(saved.names, base.names), gameWins: pad(saved.gameWins, base.gameWins), roundWins: pad(saved.roundWins, base.roundWins),
+    boards,
+    spotlight: { card: cleanCard(saved.spotlight?.card), mode: ['show', 'back', 'off'].includes(mode) ? mode : 'back' },
+  };
+}
 
 /** Gambar hanya boleh menunjuk ke file yang dilayani server ini. */
-const localUrl = (v: unknown) => (typeof v === 'string' && /^\/img\/[\w\-./%*]+(\?v=\d+)?$/.test(v) && !v.includes('..') ? v : null);
+function localUrl(v: unknown) {
+  return typeof v === 'string' && /^\/img\/[\w\-./%*]+(\?v=\d+)?$/.test(v) && !v.includes('..') ? v : null;
+}
 
 function cleanCard(v: unknown): CardRef | null {
   if (!v || typeof v !== 'object') return null;
   const c = v as Record<string, unknown>;
-  const id = text(c.id, 80);
-  const name = text(c.name, 120);
+  const id = text(c.id, 160);
+  const name = text(c.name, 160);
   if (!id || !name) return null;
   return { id, name, image: localUrl(c.image), cutout: localUrl(c.cutout), credit: text(c.credit, 120) ?? undefined };
 }
 
 /** Mengembalikan state baru, atau state yang sama bila aksi tidak valid / tidak mengubah apa pun. */
 export function reduce(s: MatchState, a: Action): MatchState {
-  const board = s.boards[s.game];
+  const { board, format, sides } = table(s);
+  const seats = board.players;
   const withBoard = (patch: Partial<Board>): MatchState => ({ ...s, boards: { ...s.boards, [s.game]: { ...board, ...patch } } });
-  const fresh = (): Pair<number> => [board.start, board.start];
+  const isSide = (v: unknown): v is number => isInt(v) && v >= 0 && v < sides;
+  const isSeat = (v: unknown): v is number => isInt(v) && v >= 0 && v < seats;
 
   switch (a.type) {
     case 'score': {
@@ -117,12 +175,16 @@ export function reduce(s: MatchState, a: Action): MatchState {
       if (!isSide(a.side) || !isInt(a.value)) return s;
       return withBoard({ scores: put(board.scores, a.side, clamp(a.value, 0, MAX_SCORE)) });
     case 'setGame':
-      return !isGame(a.game) || a.game === s.game
-        ? s
-        : { ...s, game: a.game, gameWins: [0, 0], spotlight: { card: null, visible: false } };
+      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed() };
+    case 'setFormat': {
+      const next = findFormat(s.game, a.format);
+      if (!next || next.id === board.format) return s;
+      // Kartu yang sudah dipilih dipertahankan; skor dan game wins mulai dari awal.
+      return { ...withBoard({ ...newBoard(next), characters: board.characters, battlefields: board.battlefields }), gameWins: fill(0) };
+    }
     case 'setName': {
       const name = text(a.name);
-      return !isSide(a.side) || name === null ? s : { ...s, names: put(s.names, a.side, name) };
+      return !isSeat(a.seat) || name === null ? s : { ...s, names: put(s.names, a.seat, name) };
     }
     case 'setText': {
       const value = text(a.value, 60);
@@ -130,42 +192,48 @@ export function reduce(s: MatchState, a: Action): MatchState {
     }
     case 'setNumber':
       if (!isInt(a.value)) return s;
-      if (a.field === 'winsNeeded') return { ...s, winsNeeded: clamp(a.value, 1, 5) };
-      if (a.field === 'target') return { ...s, target: clamp(a.value, 1, 99) };
+      if (a.field === 'winsNeeded') return withBoard({ winsNeeded: clamp(a.value, 1, 5) });
+      if (a.field === 'target') return withBoard({ target: clamp(a.value, 1, 99) });
+      if (a.field === 'players' && !format.team) return withBoard({ players: clamp(a.value, 2, MAX_SEATS) });
       if (a.field === 'start' && s.game !== 'riftbound') return withBoard({ start: clamp(a.value, 1, MAX_SCORE) });
       return s;
     case 'setWins':
       if (!isSide(a.side) || !isInt(a.value)) return s;
-      if (a.field === 'gameWins') return { ...s, gameWins: put(s.gameWins, a.side, clamp(a.value, 0, s.winsNeeded)) };
+      if (a.field === 'gameWins') return { ...s, gameWins: put(s.gameWins, a.side, clamp(a.value, 0, board.winsNeeded)) };
       if (a.field === 'roundWins') return { ...s, roundWins: put(s.roundWins, a.side, clamp(a.value, 0, 99)) };
       return s;
     case 'setCard':
-      if (!isSide(a.side) || !['characters', 'battlefields'].includes(a.slot)) return s;
-      return withBoard({ [a.slot]: put(board[a.slot], a.side, cleanCard(a.card)) });
+      if (!isSeat(a.seat) || !['characters', 'battlefields'].includes(a.slot)) return s;
+      return withBoard({ [a.slot]: put(board[a.slot], a.seat, cleanCard(a.card)) });
     case 'winGame':
       if (!isSide(a.side)) return s;
-      return { ...withBoard({ scores: fresh() }), gameWins: put(s.gameWins, a.side, clamp(s.gameWins[a.side] + 1, 0, s.winsNeeded)) };
+      return { ...withBoard({ scores: fill(board.start) }), gameWins: put(s.gameWins, a.side, clamp(s.gameWins[a.side] + 1, 0, board.winsNeeded)) };
     case 'winRound':
       if (!isSide(a.side)) return s;
-      return { ...withBoard({ scores: fresh() }), gameWins: [0, 0], roundWins: put(s.roundWins, a.side, clamp(s.roundWins[a.side] + 1, 0, 99)) };
+      return { ...withBoard({ scores: fill(board.start) }), gameWins: fill(0), roundWins: put(s.roundWins, a.side, clamp(s.roundWins[a.side] + 1, 0, 99)) };
     case 'resetScores':
-      return withBoard({ scores: fresh() });
+      return withBoard({ scores: fill(board.start) });
     case 'newMatch':
       return {
-        ...withBoard({ scores: fresh(), characters: [null, null], battlefields: [null, null] }),
-        names: ['Pemain 1', 'Pemain 2'], gameWins: [0, 0], roundWins: [0, 0], spotlight: { card: null, visible: false },
+        ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: fill(null) }),
+        names: defaultNames(), gameWins: fill(0), roundWins: fill(0), spotlight: closed(),
       };
-    case 'swapSides':
+    case 'swapSides': {
+      if (sides !== 2) return s;
+      const swap = <T>([w, x, y, z]: T[]): T[] => [x, w, y, z];
+      const swapSeats = <T>(l: T[]): T[] => (format.team ? [l[2], l[3], l[0], l[1]] : swap(l));
       return {
-        ...withBoard({ scores: flip(board.scores), characters: flip(board.characters), battlefields: flip(board.battlefields) }),
-        names: flip(s.names), gameWins: flip(s.gameWins), roundWins: flip(s.roundWins),
+        ...withBoard({ scores: swap(board.scores), characters: swapSeats(board.characters), battlefields: swapSeats(board.battlefields) }),
+        names: swapSeats(s.names), gameWins: swap(s.gameWins), roundWins: swap(s.roundWins),
       };
+    }
     case 'spotlight': {
       const card = cleanCard(a.card);
-      return { ...s, spotlight: { card, visible: card !== null } };
+      return { ...s, spotlight: { card, mode: card ? 'show' : 'back' } };
     }
-    case 'spotlightVisible':
-      return { ...s, spotlight: { ...s.spotlight, visible: a.visible === true && s.spotlight.card !== null } };
+    case 'spotlightMode':
+      if (!['show', 'back', 'off'].includes(a.mode) || (a.mode === 'show' && !s.spotlight.card)) return s;
+      return { ...s, spotlight: { ...s.spotlight, mode: a.mode } };
     case 'setLogo':
       return { ...s, logo: localUrl(a.url) };
     default:

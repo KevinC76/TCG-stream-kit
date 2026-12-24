@@ -1,68 +1,146 @@
 /** Mengunduh daftar kartu ke data/cards. `--images` juga menyimpan gambar legend, hero, dan battlefield. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Cards, USER_AGENT, cutoutName, type CatalogCard } from '../server/cards.ts';
+import { Cards, IMPORT_VERSION, USER_AGENT, cutoutName, sniff, type CatalogCard } from '../server/cards.ts';
 
 const dataDir = process.env.OVERLAY_DATA ?? join(import.meta.dirname, '..', 'data');
 const out = join(dataDir, 'cards');
 mkdirSync(out, { recursive: true });
 
-async function json(url: string): Promise<any> {
-  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(60_000) });
+async function get(url: string) {
+  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(90_000) });
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res.json();
+  return res;
+}
+const json = async (url: string): Promise<any> => (await get(url)).json();
+const text = async (url: string) => (await get(url)).text();
+
+interface RbRow { code: string; name: string; type: string; set: string; image: string; artist?: string; rank: number }
+
+/** Galeri resmi Riot memuat set terbaru lebih cepat daripada Riftcodex. */
+async function officialGallery(): Promise<RbRow[]> {
+  const html = await text('https://riftbound.leagueoflegends.com/en-us/card-gallery/');
+  const data = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/s)?.[1];
+  if (!data) throw new Error('format galeri resmi berubah');
+  const items: any[] = JSON.parse(data).props.pageProps.page.blades.flatMap((b: any) => b.cards?.items ?? []);
+  return items.flatMap((c): RbRow[] => {
+    if (!c.cardImage?.url || c.cardType?.superType?.some((t: any) => t.id === 'token')) return [];
+    // Sebagian kartu belum diberi jenis oleh Riot; tetap dimasukkan sebagai kartu biasa.
+    const type = c.cardType?.type?.[0]?.label ?? 'Card';
+    const champion = type === 'Legend' ? c.tags?.tags?.at(-1) : null;
+    const [number, total] = c.publicCode.split('-')[1].split('/');
+    return [{
+      code: c.publicCode.toLowerCase().replace('/', '-'), name: champion ? `${champion} - ${c.name}` : c.name, type,
+      set: c.set.value.label, image: c.cardImage.url, artist: c.illustrator?.values?.[0]?.label,
+      rank: (number.includes('*') ? 8 : 0) + (parseInt(number) > Number(total) ? 4 : 0),
+    }];
+  });
 }
 
-async function riftbound(): Promise<CatalogCard[]> {
+async function riftcodex(): Promise<RbRow[]> {
   const raw: any[] = [];
   for (let page = 1, pages = 1; page <= pages; page++) {
     const d = await json(`https://api.riftcodex.com/cards?size=100&page=${page}`);
     pages = d.pages;
     raw.push(...d.items);
   }
-  const best = new Map<string, { rank: number; card: CatalogCard }>();
-  for (const c of raw) {
-    if (c.classification.type === 'Rune' || !c.media?.image_url) continue;
-    const type: string = c.classification.type;
-    const name = c.name.split(' (')[0];
-    // Sebagian legend tercatat dua kali: "Ambessa - Matriarch of War" dan "Matriarch of War".
-    const id = `${type}:${type === 'Legend' ? name.split(' - ').at(-1) : name}`.toLowerCase();
-    const m = c.metadata;
+  return raw.filter((c) => c.media?.image_url).map((c) => ({
+    code: c.riftbound_id, name: c.name.split(' (')[0], type: c.classification.type, set: c.set.label, image: c.media.image_url, artist: c.media.artist,
     // Pilih cetakan biasa, lalu nama yang memuat nama champion.
-    const rank = (m.signature ? 8 : 0) + (m.overnumbered ? 4 : 0) + (m.alternate_art ? 2 : 0) + (type === 'Legend' && !name.includes(' - ') ? 1 : 0);
+    rank: (c.metadata.signature ? 8 : 0) + (c.metadata.overnumbered ? 4 : 0) + (c.metadata.alternate_art ? 2 : 0) + (c.classification.type === 'Legend' && !c.name.includes(' - ') ? 1 : 0),
+  }));
+}
+
+async function riftbound(): Promise<CatalogCard[]> {
+  const results = await Promise.allSettled([riftcodex(), officialGallery()]);
+  const [codex, official] = results.map((r, i) => {
+    if (r.status === 'fulfilled') return r.value;
+    console.warn(`  Riftbound: ${['Riftcodex', 'galeri resmi'][i]} tidak tersedia (${r.reason.message})`);
+    return [];
+  });
+  const known = new Set(codex.map((c) => c.code));
+  const best = new Map<string, { rank: number; card: CatalogCard }>();
+  for (const c of [...codex, ...official.filter((c) => !known.has(c.code))]) {
+    if (c.type === 'Rune') continue;
+    // Sebagian legend tercatat dua kali: "Ambessa - Matriarch of War" dan "Matriarch of War".
+    const id = `${c.type}:${c.type === 'Legend' ? c.name.split(' - ').at(-1) : c.name}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const prev = best.get(id);
-    const label = prev && type === 'Legend' && prev.card.name.length > name.length ? prev.card.name : name;
+    const name = (prev && c.type === 'Legend' && prev.card.name.length > c.name.length ? prev.card.name : c.name).replace(/^Yordle, /, '');
     const card: CatalogCard = {
-      id: id.replace(/[^a-z0-9]+/g, '-'), name: label, detail: `${type} · ${c.set.label}`, source: c.media.image_url, credit: c.media.artist,
-      kind: type === 'Legend' ? 'character' : type === 'Battlefield' ? 'battlefield' : 'card',
+      id, name, detail: `${c.type} · ${c.set}`, source: c.image, credit: c.artist,
+      kind: c.type === 'Legend' ? 'character' : c.type === 'Battlefield' ? 'battlefield' : 'card',
     };
-    if (!prev || rank < prev.rank) best.set(id, { rank, card });
-    else prev.card.name = label;
+    if (!prev || c.rank < prev.rank) best.set(id, { rank: c.rank, card });
+    else prev.card.name = name;
   }
   return [...best.values()].map((b) => b.card);
 }
 
+const FAB_REPO = 'the-fab-cube/flesh-and-blood-cards';
+
+/** Set baru dikerjakan di branch terpisah selama berbulan-bulan, jadi semua branch digabung. */
 async function fab(): Promise<CatalogCard[]> {
-  const raw: any[] = await json('https://raw.githubusercontent.com/the-fab-cube/flesh-and-blood-cards/develop/json/english/card.json');
-  return raw.flatMap((c): CatalogCard[] => {
-    const p = c.printings.find((x: any) => x.image_url);
-    if (!p) return [];
-    const pitch = { 1: ' (merah)', 2: ' (kuning)', 3: ' (biru)' }[c.pitch as string] ?? '';
-    return [{ id: c.unique_id, name: c.name + pitch, kind: c.types.includes('Hero') ? 'character' : 'card', detail: c.type_text, source: p.image_url, credit: p.artists?.join(', ') }];
-  });
+  const extra = await json(`https://api.github.com/repos/${FAB_REPO}/branches?per_page=100`).then(
+    (list: any[]) => list.map((b) => b.name).filter((n) => n !== 'develop' && n !== 'main'),
+    (err) => { console.warn('  FAB: daftar set terbaru tidak terbaca,', err.message); return []; },
+  );
+  const found = new Map<string, CatalogCard>();
+  for (const branch of ['develop', ...extra]) {
+    let raw: any[];
+    try { raw = await json(`https://raw.githubusercontent.com/${FAB_REPO}/${encodeURIComponent(branch)}/json/english/card.json`); }
+    catch (err) { if (branch === 'develop') throw err; console.warn(`  FAB: ${branch} dilewati,`, (err as Error).message); continue; }
+    for (const c of raw) {
+      const p = c.printings.find((x: any) => x.image_url);
+      if (!p || found.has(c.unique_id)) continue;
+      const pitch = { 1: ' (merah)', 2: ' (kuning)', 3: ' (biru)' }[c.pitch as string] ?? '';
+      found.set(c.unique_id, { id: c.unique_id, name: c.name + pitch, kind: c.types.includes('Hero') ? 'character' : 'card', detail: c.type_text, source: p.image_url, credit: p.artists?.join(', ') });
+    }
+  }
+  return [...found.values()];
 }
 
+const unxml = (s: string) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+
+/** Kartu Jepang sampai set terbaru, ditambah kartu Inggris lama. Datanya berasal dari Duel Masters Wiki. */
 async function duelMasters(): Promise<CatalogCard[]> {
-  const { cards } = await json('https://raw.githubusercontent.com/Latepate64/duel-masters-json/master/DuelMastersCards.json');
-  return cards.map((c: any) => ({
-    id: `dm-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: c.name, kind: 'card',
-    detail: [c.type, (c.civilizations ?? []).join('/')].filter(Boolean).join(' · '), source: null,
+  const found = new Map<string, CatalogCard>();
+  for (const file of ['1.ocg.xml', '0.tcg.xml']) {
+    const xml = await text(`https://gitea.com/dabu/duelmasters-cockatrice/raw/branch/master/${file}`);
+    for (const [, block] of xml.matchAll(/<card>(.*?)<\/card>/gs)) {
+      const name = unxml(block.match(/<name>(.*?)<\/name>/s)?.[1] ?? '').trim();
+      const id = `dm-${name.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-')}`.slice(0, 150);
+      const source = unxml(block.match(/picurl="([^"]+)"/)?.[1] ?? '') || null;
+      if (!name || found.has(id)) continue;
+      const japanese = unxml(block.match(/\(([^()\n]*[\u3040-\u30ff\u4e00-\u9fff][^\n]*)\)<\/text>/)?.[1] ?? '');
+      const type = unxml(block.match(/<maintype>(.*?)<\/maintype>/)?.[1] ?? '');
+      found.set(id, { id, name, kind: 'card', detail: [type, japanese].filter(Boolean).join(' · '), source });
+    }
+  }
+  return [...found.values()];
+}
+
+const BACKS: Record<string, string> = {
+  riftbound: 'https://raw.githubusercontent.com/AmphiBlocks/Riftbound-TTS/HEAD/Sleeves/Riftbound_CardBack_Blue.png',
+  fab: 'https://images.talishar.net/public/cardimages/english/CardBack.webp',
+  mtg: 'https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg',
+  'duel-masters': 'https://upload.wikimedia.org/wikipedia/en/b/b2/Duel_Masters_cardback.jpg',
+};
+
+async function backs() {
+  mkdirSync(join(dataDir, 'backs'), { recursive: true });
+  await Promise.all(Object.entries(BACKS).map(async ([game, url]) => {
+    try {
+      const bytes = Buffer.from(await (await get(url)).arrayBuffer());
+      const ext = sniff(bytes);
+      if (!ext) throw new Error('bukan gambar');
+      writeFileSync(join(dataDir, 'backs', `${game}.${ext}`), bytes);
+    } catch (err) { console.warn(`  Belakang kartu ${game} gagal, memakai gambar pengganti:`, (err as Error).message); }
   }));
 }
 
 const jobs = { riftbound, fab, 'duel-masters': duelMasters };
 let failed = false;
-await Promise.all(Object.entries(jobs).map(async ([game, run]) => {
+await Promise.all([backs(), ...Object.entries(jobs).map(async ([game, run]) => {
   try {
     const list = await run();
     if (!list.length) throw new Error('daftar kosong');
@@ -73,7 +151,9 @@ await Promise.all(Object.entries(jobs).map(async ([game, run]) => {
     failed = true;
     console.error(`${game} gagal, data lama tidak diubah:`, (err as Error).message);
   }
-}));
+})]);
+// Launcher mengimpor ulang bila versi ini berubah.
+if (!failed) writeFileSync(join(out, 'version'), IMPORT_VERSION);
 
 if (process.argv.includes('--images')) {
   const cards = new Cards(dataDir);

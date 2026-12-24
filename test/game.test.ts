@@ -1,16 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialState, reduce, type Action, type MatchState } from '../shared/game.ts';
+import { FORMATS } from '../shared/formats.ts';
+import { GAME_IDS, initialState, reduce, restore, table, type Action, type MatchState } from '../shared/game.ts';
 
 const run = (...actions: Action[]) => actions.reduce(reduce, initialState());
 const card = { id: 'x', name: 'Annie', image: '/img/card/riftbound/x' };
 
 test('nilai awal tiap game', () => {
   const { boards } = initialState();
-  assert.deepEqual(boards.riftbound.scores, [0, 0]);
-  assert.deepEqual(boards.fab.scores, [40, 40]);
-  assert.deepEqual(boards.mtg.scores, [20, 20]);
-  assert.deepEqual(boards['duel-masters'].scores, [5, 5]);
+  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2]]);
 });
 
 test('skor game yang tidak aktif diabaikan', () => {
@@ -26,24 +24,24 @@ test('skor tidak pernah negatif dan delta aneh ditolak', () => {
 });
 
 test('menang game mereset skor, legend tetap', () => {
-  const s = run({ type: 'setCard', slot: 'characters', side: 0, card }, { type: 'score', game: 'riftbound', side: 0, delta: 8 }, { type: 'winGame', side: 0 });
-  assert.deepEqual(s.gameWins, [1, 0]);
-  assert.deepEqual(s.boards.riftbound.scores, [0, 0]);
+  const s = run({ type: 'setCard', slot: 'characters', seat: 0, card }, { type: 'score', game: 'riftbound', side: 0, delta: 8 }, { type: 'winGame', side: 0 });
+  assert.deepEqual(s.gameWins, [1, 0, 0, 0]);
+  assert.deepEqual(s.boards.riftbound.scores, [0, 0, 0, 0]);
   assert.equal(s.boards.riftbound.characters[0]?.name, 'Annie');
 });
 
 test('menang ronde mengosongkan game wins', () => {
   const s = run({ type: 'winGame', side: 1 }, { type: 'winGame', side: 1 }, { type: 'winRound', side: 1 });
-  assert.deepEqual([s.gameWins, s.roundWins], [[0, 0], [0, 1]]);
+  assert.deepEqual([s.gameWins, s.roundWins], [[0, 0, 0, 0], [0, 1, 0, 0]]);
 });
 
 test('Commander: life awal 40 dipakai saat reset', () => {
   const s = run({ type: 'setGame', game: 'mtg' }, { type: 'setNumber', field: 'start', value: 40 }, { type: 'resetScores' });
-  assert.deepEqual(s.boards.mtg.scores, [40, 40]);
+  assert.deepEqual(s.boards.mtg.scores, [40, 40, 40, 40]);
 });
 
 test('tukar sisi membawa semua milik pemain', () => {
-  const s = run({ type: 'setName', side: 0, name: 'Budi' }, { type: 'setCard', slot: 'battlefields', side: 0, card }, { type: 'score', game: 'riftbound', side: 0, delta: 3 }, { type: 'swapSides' });
+  const s = run({ type: 'setName', seat: 0, name: 'Budi' }, { type: 'setCard', slot: 'battlefields', seat: 0, card }, { type: 'score', game: 'riftbound', side: 0, delta: 3 }, { type: 'swapSides' });
   assert.equal(s.names[1], 'Budi');
   assert.equal(s.boards.riftbound.scores[1], 3);
   assert.equal(s.boards.riftbound.battlefields[1]?.name, 'Annie');
@@ -58,4 +56,47 @@ test('aksi tak dikenal tidak mengubah state', () => {
   const s: MatchState = initialState();
   assert.equal(reduce(s, { type: 'hapus' } as any), s);
   assert.equal(reduce(s, { type: 'setText', field: 'boards', value: 'x' } as any), s);
+});
+
+test('setiap format punya susunan yang sah', () => {
+  for (const g of GAME_IDS) {
+    assert.equal(new Set(FORMATS[g].map((f) => f.id)).size, FORMATS[g].length);
+    for (const f of FORMATS[g]) {
+      const s = run({ type: 'setGame', game: g }, { type: 'setFormat', format: f.id });
+      const t = table(s);
+      assert.equal(t.format.id, f.id);
+      assert.equal(t.sides, f.team ? 2 : f.players);
+      assert.equal(t.board.scores[t.sides - 1], f.start);
+    }
+  }
+});
+
+test('Commander: empat pemain mulai 40, pemain kelima ditolak', () => {
+  const s = run({ type: 'setGame', game: 'mtg' }, { type: 'setFormat', format: 'commander' }, { type: 'score', game: 'mtg', side: 3, delta: -5 });
+  assert.deepEqual(s.boards.mtg.scores, [40, 40, 40, 35]);
+  assert.equal(reduce(s, { type: 'score', game: 'mtg', side: 4, delta: -5 }), s);
+  assert.equal(reduce(s, { type: 'swapSides' }), s);
+  assert.equal(reduce(s, { type: 'setNumber', field: 'players', value: 3 }).boards.mtg.players, 3);
+});
+
+test('2v2: skor milik tim, legend milik tiap pemain, tukar sisi per tim', () => {
+  const s = run({ type: 'setFormat', format: '2v2' }, { type: 'setName', seat: 2, name: 'Tia' }, { type: 'setCard', slot: 'characters', seat: 3, card }, { type: 'score', game: 'riftbound', side: 1, delta: 4 }, { type: 'swapSides' });
+  assert.deepEqual([s.boards.riftbound.scores[0], s.names[0], s.boards.riftbound.characters[1]?.name, s.boards.riftbound.target], [4, 'Tia', 'Annie', 11]);
+  assert.equal(reduce(s, { type: 'score', game: 'riftbound', side: 2, delta: 1 }), s);
+});
+
+test('spotlight: tertutup, terbuka, dihilangkan', () => {
+  const s = initialState();
+  assert.equal(s.spotlight.mode, 'back');
+  assert.equal(reduce(s, { type: 'spotlightMode', mode: 'show' }), s);
+  const open = reduce(s, { type: 'spotlight', card });
+  assert.equal(open.spotlight.mode, 'show');
+  assert.equal(reduce(open, { type: 'spotlightMode', mode: 'back' }).spotlight.card?.name, 'Annie');
+  assert.equal(reduce(open, { type: 'spotlightMode', mode: 'off' }).spotlight.mode, 'off');
+});
+
+test('state dari versi dua pemain tetap terbaca', () => {
+  const s = restore({ game: 'fab', names: ['A', 'B'], gameWins: [1, 0], roundWins: [2, 1], winsNeeded: 2, spotlight: { card: null, visible: false },
+    boards: { fab: { scores: [31, 12], start: 40, characters: [card, null], battlefields: [null, null] } } });
+  assert.deepEqual([s.names.length, s.boards.fab.scores[1], s.boards.fab.characters[0]?.name, s.boards.fab.format, s.spotlight.mode], [4, 12, 'Annie', 'cc', 'back']);
 });

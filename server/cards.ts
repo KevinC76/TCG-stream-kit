@@ -3,13 +3,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import type { CardRef, GameId } from '../shared/game.ts';
 
-export type CardKind = 'character' | 'battlefield' | 'card';
+export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
 export interface CatalogCard { id: string; name: string; kind: CardKind; detail: string; source: string | null; credit?: string }
 
+/** Naikkan bila sumber atau bentuk data kartu berubah. */
+export const IMPORT_VERSION = '2';
 export const USER_AGENT = 'tcg-stream-kit/0.1';
 const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json;q=0.9,*/*;q=0.8' };
 /** Server hanya mengunduh gambar dari host resmi masing-masing dataset. */
-const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/];
+const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const MAX_IMAGE = 15 * 1024 * 1024;
 
@@ -29,7 +31,7 @@ export class Cards {
 
   constructor(dir: string) {
     this.dir = dir;
-    for (const d of ['cards', 'cache', 'uploads', 'legends']) mkdirSync(join(dir, d), { recursive: true });
+    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs']) mkdirSync(join(dir, d), { recursive: true });
     for (const game of ['riftbound', 'fab', 'duel-masters'] as const) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
@@ -47,21 +49,24 @@ export class Cards {
   async search(game: GameId, query: string, kind: CardKind | null) {
     const q = fold(query.trim());
     const custom = this.uploads
-      .filter((u) => u.game === game && u.id.startsWith('upload-') && (!kind || u.kind === kind) && fold(u.name).includes(q))
+      .filter((u) => u.game === game && u.id.startsWith('upload-') && u.kind !== 'back' && (!kind || u.kind === kind) && fold(u.name).includes(q))
       .map((u) => this.toRef(game, { id: u.id, name: u.name, kind: u.kind, detail: 'Upload toko', source: null }));
-    if (game === 'mtg') return [...custom, ...(q.length < 2 ? [] : await this.scryfall(query.trim())).map((c) => this.toRef(game, c))];
+    if (game === 'mtg') return [...custom, ...(q.length < 2 ? [] : await this.scryfall(kind === 'character' ? `${query.trim()} (is:commander or t:planeswalker)` : query.trim(), query.trim())).map((c) => this.toRef(game, c))];
     const words = q.split(/\s+/).filter(Boolean);
-    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && words.every((w) => fold(c.name).includes(w)));
+    // Partner Duel Party bisa kreatur apa saja, dan nama Jepangnya ada di detail.
+    const dm = game === 'duel-masters';
+    if (dm) kind = null;
+    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && words.every((w) => fold(dm ? `${c.name} ${c.detail}` : c.name).includes(w)));
     hits.sort((a, b) => Number(fold(b.name).startsWith(q)) - Number(fold(a.name).startsWith(q)) || a.name.localeCompare(b.name));
     return [...custom, ...hits.slice(0, kind && kind !== 'card' ? 200 : 60).map((c) => this.toRef(game, c))];
   }
 
   /** Scryfall membatasi pencarian 2 request/detik, jadi request diantrikan. */
-  private scryfall(query: string): Promise<CatalogCard[]> {
+  private scryfall(search: string, query: string): Promise<CatalogCard[]> {
     const local = () => [...this.remote.values()].filter((c) => fold(c.name).includes(fold(query))).slice(0, 60);
     const run = async () => {
       try {
-        const url = `https://api.scryfall.com/cards/search?unique=cards&order=name&q=${encodeURIComponent(query)}`;
+        const url = `https://api.scryfall.com/cards/search?unique=cards&order=name&q=${encodeURIComponent(search)}`;
         const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(8000) });
         if (res.status === 404) return [];
         if (!res.ok) throw new Error(`Scryfall ${res.status}`);
@@ -127,6 +132,7 @@ export class Cards {
     const url = new URL(source);
     if (url.protocol !== 'https:' || !IMAGE_HOSTS.some((h) => h.test(url.hostname))) throw new Error(`host ditolak: ${url.hostname}`);
     if (url.hostname === 'cmsassets.rgpub.io') { if (!url.searchParams.has('w')) url.searchParams.set('w', '744'); url.searchParams.set('fm', 'webp'); }
+    if (url.hostname === 'static.wikia.nocookie.net' && !url.pathname.includes('/revision/')) url.pathname += '/revision/latest/scale-to-width-down/744';
     const res = await fetch(url, { headers: HEADERS, redirect: 'error', signal: AbortSignal.timeout(20000) });
     const bytes = Buffer.from(await res.arrayBuffer());
     const ext = sniff(bytes);
@@ -144,7 +150,7 @@ export class Cards {
     const target = replaces ? this.catalogs.get(game)?.find((c) => c.id === replaces) ?? this.uploads.find((u) => u.id === replaces && u.game === game) : undefined;
     if (replaces && !target) throw new Error('Kartu yang mau diganti tidak ditemukan.');
     const version = Date.now();
-    const id = replaces ?? `upload-${version}`;
+    const id = kind === 'back' ? `upload-back-${game}` : replaces ?? `upload-${version}`;
     const file = `${key(`${game}:${id}`)}-${version}.${ext}`;
     writeFileSync(join(this.dir, 'uploads', file), bytes);
     const entry: Upload = { id, game, name: target?.name ?? name, kind: target?.kind ?? kind, file, version };
@@ -162,6 +168,15 @@ export class Cards {
     return `/img/uploads/logo-${version}.${ext}`;
   }
 
+  /** Gambar belakang kartu: upload toko lebih dulu, lalu hasil impor. */
+  back(game: GameId): { dir: string; file: string } | null {
+    const id = `upload-back-${game}`;
+    const up = this.uploads.find((u) => u.id === id);
+    if (up) return { dir: join(this.dir, 'uploads'), file: up.file };
+    const file = Object.values(TYPES).map((ext) => `${game}.${ext}`).find((f) => existsSync(join(this.dir, 'backs', f)));
+    return file ? { dir: join(this.dir, 'backs'), file } : null;
+  }
+
   counts() { return Object.fromEntries([...this.catalogs].map(([g, c]) => [g, c.length])); }
 }
 
@@ -169,6 +184,7 @@ export class Cards {
 function smallSource(source: string) {
   const url = new URL(source);
   if (url.hostname === 'cmsassets.rgpub.io') { url.searchParams.set('w', '240'); url.searchParams.set('fm', 'webp'); }
+  else if (url.hostname === 'static.wikia.nocookie.net') url.pathname += '/revision/latest/scale-to-width-down/240';
   else url.pathname = url.pathname.replace('/large/', '/small/');
   return url.href;
 }

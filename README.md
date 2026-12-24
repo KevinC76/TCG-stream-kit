@@ -22,6 +22,15 @@ Terminal menampilkan alamat dan PIN operator.
 
 Cara menghubungkan ke OBS: [docs/panduan-obs.md](docs/panduan-obs.md).
 
+## Format
+
+- **Riftbound:** 1v1 Match, 1v1 Duel, Sealed, Draft, 2v2, Skirmish, War.
+- **Flesh and Blood:** Classic Constructed, Living Legend, Silver Age, Blitz, Commoner, Sealed, Draft, Ultimate Pit Fight, Round the Table.
+- **Magic:** Standard, Commander/EDH, Booster Draft, Sealed, Pick-Two Draft, Pioneer, Modern, Legacy, Vintage, Pauper, Duel Commander, Commander Limited, Brawl, Oathbreaker, Two-Headed Giant, Planechase, Conspiracy.
+- **Duel Masters:** Original, Advance, 2 Block, Hall of Fame Zero, Duel Party.
+
+Format mengisi jumlah pemain, skor awal, dan jumlah game. Semua angka tetap bisa diubah operator.
+
 ## Laptop spesifikasi rendah
 
 Server memakai sekitar 100 MB RAM dan hampir tidak memakai CPU saat skor diam. Yang berat biasanya OBS, jadi:
@@ -52,13 +61,19 @@ Gambar kartu tidak disertakan di repo ini; tiap pengguna mengunduhnya dari sumbe
 
 `npm test` menguji aturan dan server. `npm run e2e` menguji lewat Google Chrome. `npm run typecheck` memeriksa tipe.
 
+## Hak cipta dan identitas
+
+**TCG Stream Kit** © 2026 KevinC76. Dibuat dan dikelola oleh [KevinC76](https://github.com/KevinC76).
+
+Nama "TCG Stream Kit" adalah identitas proyek ini. Turunan proyek boleh dibuat sesuai lisensi, dengan tetap menyertakan pemberitahuan hak cipta, tetapi jangan memakai nama yang memberi kesan sebagai proyek resmi ini.
+
 ## Lisensi
 
 Kode proyek ini berlisensi [MIT](LICENSE). Lisensi itu tidak mencakup nama game, data, gambar, dan artwork kartu, yang tetap milik pemegang haknya.
 
 ## Sumber data dan hak cipta
 
-Riftcodex (Riftbound), the-fab-cube (Flesh and Blood), Scryfall (MTG), Latepate64/duel-masters-json (Duel Masters, tanpa gambar).
+Galeri resmi Riot dan Riftcodex (Riftbound), the-fab-cube termasuk branch set terbaru (Flesh and Blood), Scryfall (MTG), Duel Masters Wiki lewat dabu/duelmasters-cockatrice (Duel Masters). Gambar belakang kartu: Riftbound-TTS, Talishar, Scryfall, dan Wikipedia.
 
 TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 

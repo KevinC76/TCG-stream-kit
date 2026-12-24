@@ -45,7 +45,7 @@ test('dua HP dan overlay menerima skor yang sama', async (t) => {
   await b.until((m) => m.state?.boards.riftbound.scores[0] === 2);
   b.send(score(3, 1));
   const m = await overlay.until((m) => m.state?.boards.riftbound.scores[1] === 3);
-  assert.deepEqual(m.state.boards.riftbound.scores, [2, 3]);
+  assert.deepEqual(m.state.boards.riftbound.scores.slice(0, 2), [2, 3]);
   [a, b, overlay].forEach((c) => c.close());
 });
 
@@ -60,7 +60,7 @@ test('ketukan bersamaan tidak ada yang hilang', async (t) => {
 test('aksi operator butuh PIN, dan undo bekerja', async (t) => {
   const { host } = await start(t);
   const c = await client(host);
-  const rename = { type: 'action', action: { type: 'setName', side: 0, name: 'Budi' } };
+  const rename = { type: 'action', action: { type: 'setName', seat: 0, name: 'Budi' } };
   c.send(rename);
   await c.until((m) => m.type === 'error');
   c.send({ type: 'auth', pin: '000000' });

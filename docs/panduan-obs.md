@@ -41,11 +41,14 @@ Pakai dua Browser source, bukan `/overlay`:
 
 1. Buka `http://localhost:3000/control`, masukkan PIN, pilih permainan.
 2. Tekan +1 di HP. Angka di OBS harus langsung berubah.
-3. Klik satu kartu di Spotlight, pastikan muncul di OBS, lalu **Sembunyikan**.
+3. Klik satu kartu di Spotlight, pastikan terbuka di OBS, lalu **Tutup kartu**.
 4. Klik **Pertandingan baru** untuk memulai dari awal.
 
 ## Saat pertandingan
 
+- **Format** dipilih di bagian Pertandingan. Mengganti format mengembalikan skor dan game wins ke awal.
+- Di Flesh and Blood dan Magic, tahan + atau − di HP untuk mengubah 5 sekaligus.
+- Kartu yang tidak ditampilkan terlihat tertutup. Pakai **Hilangkan dari overlay** bila kartunya mengganggu.
 - **Menang game** menambah game win dan mengembalikan skor ke awal. Ganti legend, hero, atau battlefield setelahnya bila perlu.
 - **Menang ronde** menambah round win dan mengosongkan game win.
 - Angka game wins dan round wins juga bisa diketik langsung atau diubah dengan tombol − dan +.

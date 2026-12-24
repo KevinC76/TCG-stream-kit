@@ -21,8 +21,10 @@ if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== lock) {
   writeFileSync(stamp, lock);
 }
 run('npm run --silent build -- --logLevel warn');
-if (!existsSync(join('data', 'cards', 'riftbound.json'))) {
-  console.log('Mengunduh data kartu, hanya sekali (sekitar 1-3 menit)...');
+const { IMPORT_VERSION } = await import('../server/cards.ts');
+const versionFile = join('data', 'cards', 'version');
+if (!existsSync(versionFile) || readFileSync(versionFile, 'utf8') !== IMPORT_VERSION) {
+  console.log('Mengunduh data kartu, hanya sekali (beberapa menit)...');
   try { run('npm run --silent cards -- --images'); } catch { console.warn('Sebagian data kartu gagal diunduh. Skor tetap bisa dipakai; coba lagi nanti dengan: npm run cards -- --images'); }
 }
 const port = Number(process.env.PORT ?? 3000);

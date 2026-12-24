@@ -119,7 +119,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       const game = field('game');
       const kind = field('kind');
       const name = field('name').trim().slice(0, 120);
-      if (!isGame(game) || !['character', 'battlefield', 'card'].includes(kind)) throw new Error('Tujuan upload tidak valid.');
+      if (!isGame(game) || !['character', 'battlefield', 'card', 'back'].includes(kind)) throw new Error('Tujuan upload tidak valid.');
       if (!name) throw new Error('Nama kartu wajib diisi.');
       return cards.addUpload(game, kind as CardKind, name, bytes, field('replaces') || undefined);
     } catch (err) {
@@ -129,6 +129,11 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
 
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'uploads'), prefix: '/img/uploads/', allowedPath: (p) => !p.endsWith('.json') });
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'legends'), prefix: '/img/legends/', decorateReply: false });
+  app.get<{ Params: { game: string } }>('/img/back/:game', async (req, reply) => {
+    const back = isGame(req.params.game) ? cards.back(req.params.game) : null;
+    if (!back) return reply.code(404).send({ error: 'Gambar belakang kartu belum ada.' });
+    return reply.header('Cache-Control', 'no-cache').sendFile(back.file, back.dir);
+  });
   app.get<{ Params: { game: string; id: string }; Querystring: { s?: string } }>('/img/card/:game/:id', async (req, reply) => {
     const { game, id } = req.params;
     const thumb = isGame(game) && req.query.s === '1' ? cards.thumbnail(game, id) : null;

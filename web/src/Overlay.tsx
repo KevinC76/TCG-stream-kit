@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import { GAMES, type CardRef, type MatchState, type Side } from '../../shared/game.ts';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { GAMES, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
 import { useMatch } from './useMatch.ts';
 
-function useScale() {
-  const get = () => Math.min(innerWidth / 1920, innerHeight / 1080);
-  const [scale, set] = useState(get);
+const TURN_MS = 240;
+
+/** Dirancang untuk 1920×1080, tetapi selalu mengisi seluruh jendela apa pun rasionya. */
+function useStage() {
+  const get = () => {
+    const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+    return { width: innerWidth / scale, height: innerHeight / scale, transform: `scale(${scale})` };
+  };
+  const [stage, set] = useState(get);
   useEffect(() => { const f = () => set(get()); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
-  return scale;
+  return stage;
 }
 
 /** Menjumlahkan perubahan beruntun: tiga ketukan −1 tampil sebagai −3. */
@@ -29,27 +35,79 @@ function Counter({ value, scope }: { value: number; scope: string }) {
   );
 }
 
-function Portrait({ card }: { card: CardRef | null }) {
-  const [broken, setBroken] = useState('');
-  const src = card?.cutout ?? card?.image;
-  if (!card || !src || broken === src) return null;
-  return <div key={src} className={card.cutout ? 'ov-cutout' : 'ov-crop'}><img src={src} alt="" onError={() => setBroken(src)} /></div>;
+const preload = (src: string | null) => new Promise<void>((done) => {
+  if (!src) return done();
+  const img = new Image();
+  img.onload = img.onerror = () => done();
+  img.src = src;
+});
+
+/** Membalik kartu setiap kali `id` berubah: muka lama menutup, muka baru membuka. */
+function Flip({ id, src, className, children }: { id: string; src: string | null; className: string; children: ReactNode }) {
+  const next = useRef({ id, children });
+  next.current = { id, children };
+  const [face, setFace] = useState({ id, children });
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (id === face.id) { setClosing(false); return; }
+    let timer: ReturnType<typeof setTimeout>;
+    let cancelled = false;
+    void preload(src).then(() => {
+      if (cancelled) return;
+      setClosing(true);
+      timer = setTimeout(() => { setFace(next.current); setClosing(false); }, TURN_MS);
+    });
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [id, src, face.id]);
+  return <div className={`${className} flip ${closing ? 'closing' : ''}`}>{face.children}</div>;
 }
 
-function Player({ state, side }: { state: MatchState; side: Side }) {
-  const board = state.boards[state.game];
-  const field = GAMES[state.game].battlefield ? board.battlefields[side] : null;
-  const character = board.characters[side];
+/** Gambar yang gagal dimuat tidak boleh menampilkan ikon rusak di stream. */
+function Picture({ src, className }: { src: string; className?: string }) {
+  const [broken, setBroken] = useState(false);
+  return broken ? null : <img className={className} src={src} alt="" onError={() => setBroken(true)} />;
+}
+
+const backUrl = (game: GameId) => `/img/back/${game}`;
+const Back = ({ game }: { game: GameId }) => <div className="ov-back"><Picture src={backUrl(game)} /></div>;
+
+function Portrait({ card, game }: { card: CardRef | null; game: GameId }) {
+  const src = card ? card.cutout ?? card.image : null;
   return (
-    <section className={`ov-player side-${side} ${GAMES[state.game].character ? '' : 'plain'}`}>
-      <div className="ov-portrait"><Portrait card={character} /></div>
-      {field && <figure className="ov-field" key={field.id}>{field.image && <img src={field.image} alt="" />}<figcaption>{field.name}</figcaption></figure>}
+    <Flip id={src ? `${card!.id}|${src}` : `back|${game}`} src={src ?? backUrl(game)} className="ov-portrait">
+      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture src={src} /></div> : <Back game={game} />}
+    </Flip>
+  );
+}
+
+function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
+  const src = card?.image ?? null;
+  return (
+    <Flip id={card ? `${card.id}|${src}` : 'back'} src={src ?? backUrl(game)} className="ov-field">
+      {src ? <Picture src={src} /> : <Back game={game} />}
+      <p>{card?.name ?? 'Battlefield'}</p>
+    </Flip>
+  );
+}
+
+function Player({ state, side }: { state: MatchState; side: number }) {
+  const t = table(state);
+  const { board } = t;
+  const seats = t.seatsOf(side);
+  const multi = t.sides > 2;
+  const out = GAMES[state.game].ko && multi && board.scores[side] === 0;
+  const names = seats.map((i) => state.names[i]);
+  return (
+    <section className={`ov-player side-${side} ${t.character ? '' : 'plain'} ${seats.length > 1 ? 'team' : ''} ${out ? 'out' : ''}`}>
+      {t.character && <div className="ov-portraits">{seats.map((i) => <Portrait key={i} card={board.characters[i]} game={state.game} />)}</div>}
+      {t.battlefield && <div className="ov-fields">{seats.map((i) => <Battlefield key={i} card={board.battlefields[i]} game={state.game} />)}</div>}
       <div className="ov-plate">
         <div className="ov-id">
-          <strong className={state.names[side].length > 13 ? 'long' : ''}>{state.names[side]}</strong>
-          <span>{character?.name ?? ''}</span>
+          {names.map((n, i) => <strong key={i} className={n.length > 13 || names.length > 1 ? 'long' : ''}>{n}</strong>)}
+          {seats.length === 1 && t.character && <span>{board.characters[seats[0]]?.name ?? ''}</span>}
         </div>
-        <Counter value={board.scores[side]} scope={state.game} />
+        {multi && state.roundWins[side] > 0 && <b className="ov-wins">{state.roundWins[side]}<small>win</small></b>}
+        <Counter value={board.scores[side]} scope={`${state.game}|${board.format}`} />
       </div>
     </section>
   );
@@ -57,41 +115,44 @@ function Player({ state, side }: { state: MatchState; side: Side }) {
 
 const Pips = ({ won, of }: { won: number; of: number }) => <i className="ov-pips">{Array.from({ length: of }, (_, i) => <b key={i} className={i < won ? 'on' : ''} />)}</i>;
 
-function Spotlight({ card, visible }: { card: CardRef | null; visible: boolean }) {
-  // Kartu terakhir disimpan supaya animasi keluar tetap punya gambar.
-  const [shown, setShown] = useState(card);
-  useEffect(() => {
-    if (!card?.image) { if (!card) return; setShown(card); return; }
-    const img = new Image();
-    img.onload = () => setShown(card);
-    img.src = card.image;
-    return () => { img.onload = null; };
-  }, [card]);
-  const ready = visible && card !== null && shown?.id === card.id;
-  return <div className={`ov-spot ${ready ? 'in' : ''}`}>{shown && (shown.image ? <img src={shown.image} alt="" /> : <p>{shown.name}</p>)}</div>;
+function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotlight']) {
+  const open = mode === 'show' && card !== null;
+  const src = open ? card.image : null;
+  return (
+    <div className={`ov-spot ${mode === 'off' ? 'off' : ''} ${open ? 'in' : ''}`}>
+      <Flip id={open ? `${card.id}|${src}` : `back|${game}`} src={open ? src : backUrl(game)} className="ov-spot-card">
+        {open ? (src ? <Picture src={src} /> : <p>{card.name}</p>) : <Back game={game} />}
+      </Flip>
+    </div>
+  );
 }
 
 export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) {
   const { state } = useMatch();
-  const scale = useScale();
+  const stage = useStage();
   if (!state) return null; // jangan pernah menampilkan pesan error di stream
   const g = GAMES[state.game];
+  const { board, format, sides } = table(state);
+  const duel = sides === 2;
   return (
-    <div className={`ov show-${show}`} data-game={state.game} style={{ transform: `scale(${scale})` }}>
+    <div className={`ov show-${show} ${duel ? 'duel' : 'multi'}`} data-game={state.game} style={stage}>
       {show !== 'spotlight' && (
         <>
-          <Player state={state} side={0} />
-          <Player state={state} side={1} />
+          {Array.from({ length: sides }, (_, i) => <Player key={`${state.game}-${format.id}-${i}`} state={state} side={i} />)}
           <section className="ov-mid">
             {state.logo && <img src={state.logo} alt="" />}
             <p>{state.eventName || g.label}</p>
-            <div className="ov-games"><Pips won={state.gameWins[0]} of={state.winsNeeded} /><span>{state.roundLabel || 'Game'}</span><Pips won={state.gameWins[1]} of={state.winsNeeded} /></div>
-            <div className="ov-rounds"><b>{state.roundWins[0]}</b><span>Round wins</span><b>{state.roundWins[1]}</b></div>
-            {state.game === 'riftbound' && <small>Menang di {state.target} poin</small>}
+            {duel ? (
+              <>
+                <div className="ov-games"><Pips won={state.gameWins[0]} of={board.winsNeeded} /><span>{state.roundLabel || 'Game'}</span><Pips won={state.gameWins[1]} of={board.winsNeeded} /></div>
+                <div className="ov-rounds"><b>{state.roundWins[0]}</b><span>Round wins</span><b>{state.roundWins[1]}</b></div>
+              </>
+            ) : <div className="ov-label">{state.roundLabel}</div>}
+            <small>{format.label.replace(/ \(.*\)$/, '')}{state.game === 'riftbound' ? ` · ${board.target} poin` : ''}</small>
           </section>
         </>
       )}
-      {show !== 'scoreboard' && <Spotlight {...state.spotlight} />}
+      {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
     </div>
   );
 }

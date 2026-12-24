@@ -35,5 +35,6 @@
     "playwright": "^1.66.1",
     "typescript": "^7.1.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "KevinC76 (https://github.com/KevinC76)"
 }

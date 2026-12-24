@@ -95,7 +95,7 @@ try {
   // Klik pertama yang mungkin harus sudah berupa hasil pencarian baru, bukan hasil lama.
   await op.locator('.panel > .gallery .cards li button').first().click();
   await overlay.locator('.ov-spot.in img').waitFor();
-  await op.getByText(/(Bewitching Spirit|Ahri - Inquisitive): sedang tampil/).waitFor();
+  await op.getByText(/(Bewitching Spirit|Ahri - Inquisitive): terbuka di stream/).waitFor();
   await panel(0).getByRole('button', { name: 'Menang game', exact: true }).click();
   await overlay.locator('.ov-pips b.on').waitFor();
   await phoneA.getByRole('button', { name: 'Tambah 1, Budi' }).tap();
@@ -130,8 +130,13 @@ try {
   await op.getByRole('button', { name: 'Flesh and Blood' }).click();
   await phoneA.getByText('Meja sedang memainkan Flesh and Blood').waitFor();
   await phoneA.getByRole('link', { name: 'Buka skor Flesh and Blood' }).tap();
-  await phoneA.getByRole('button', { name: '−5' }).first().tap();
+  const minus = phoneA.getByRole('button', { name: 'Kurangi 1, Budi' });
+  await minus.dispatchEvent('pointerdown', { button: 0 });
+  await phoneA.waitForTimeout(700);
+  await minus.dispatchEvent('pointerup');
+  await minus.dispatchEvent('click');
   await ovScore(0, 35);
+  step('tahan tombol mengurangi tepat 5');
   await ovScore(1, 40);
   await pick(0, 0, 'Bravo');
   await pick(1, 0, 'Arakni');
@@ -149,6 +154,27 @@ try {
   await overlay.locator('.ov-spot.in img').waitFor({ timeout: 15_000 });
   await shotOverlay('mtg.png');
   step('MTG: pencarian Scryfall dan spotlight');
+  await op.getByRole('button', { name: 'Tutup kartu', exact: true }).last().click();
+  await overlay.locator('.ov-spot:not(.in) .ov-back').waitFor();
+  step('spotlight berbalik menjadi belakang kartu');
+
+  await op.getByLabel('Format').selectOption('commander');
+  await overlay.locator('.multi .side-3 .ov-score span', { hasText: /^40$/ }).waitFor();
+  await phoneB.goto(`${base}/score/mtg`);
+  await phoneB.getByRole('button', { name: 'Kurangi 1, Pemain 4' }).tap();
+  await ovScore(3, 39);
+  await shotOverlay('commander.png');
+  await phoneA.goto(`${base}/score/mtg`);
+  await phoneA.locator('.score.n4').waitFor();
+  await phoneA.screenshot({ path: join(shots, 'phone-4.png') });
+  step('Commander: empat pemain di overlay dan HP');
+
+  // Jendela yang bukan 16:9 tidak boleh menyisakan ruang kosong di kanan.
+  await overlay.setViewportSize({ width: 1700, height: 700 });
+  await overlay.waitForTimeout(200);
+  const gap = await overlay.evaluate(() => innerWidth - Math.max(...[...document.querySelectorAll('.ov-plate')].map((e) => e.getBoundingClientRect().right)));
+  assert.ok(Math.abs(gap) < 1, `sisa ruang kanan ${gap}px`);
+  step('overlay mengisi jendela yang bukan 16:9');
   assert.deepEqual(errors, []);
   step('tanpa error JavaScript');
 } finally {

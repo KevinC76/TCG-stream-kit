@@ -2,7 +2,7 @@ import { rename, writeFile } from 'node:fs/promises';
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomInt } from 'node:crypto';
-import { GAME_IDS, initialState, isGame, reduce, type Action, type MatchState } from '../shared/game.ts';
+import { initialState, reduce, restore, type Action, type MatchState } from '../shared/game.ts';
 
 const HISTORY = 100;
 const SAVE_DELAY_MS = 100;
@@ -16,11 +16,7 @@ function load(file: string): MatchState {
   const base = initialState();
   if (!existsSync(file)) return base;
   try {
-    const saved = JSON.parse(readFileSync(file, 'utf8')) as MatchState;
-    if (!isGame(saved.game)) throw new Error('game tidak dikenal');
-    const boards = { ...base.boards };
-    for (const g of GAME_IDS) boards[g] = { ...boards[g], ...saved.boards?.[g] };
-    return { ...base, ...saved, boards };
+    return restore(JSON.parse(readFileSync(file, 'utf8')));
   } catch (err) {
     renameSync(file, `${file}.rusak-${Date.now()}`);
     console.warn('State lama tidak terbaca, mulai dari awal. Salinannya disimpan.', err);

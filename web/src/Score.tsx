@@ -1,4 +1,6 @@
-import { GAMES, type GameId, type Side } from '../../shared/game.ts';
+import { GAMES, table, type GameId } from '../../shared/game.ts';
+import { Credit } from './Credit.tsx';
+import { HoldButton } from './HoldButton.tsx';
 import { useMatch } from './useMatch.ts';
 
 export function Score({ game }: { game: GameId }) {
@@ -10,31 +12,34 @@ export function Score({ game }: { game: GameId }) {
         <h1>Meja sedang memainkan {GAMES[state.game].label}</h1>
         <p>Skor {GAMES[game].label} terkunci sampai operator menggantinya.</p>
         <a className="btn primary" href={`/score/${state.game}`}>Buka skor {GAMES[state.game].label}</a>
+        <Credit />
       </main>
     );
 
-  const board = state.boards[game];
-  const big = game === 'fab' || game === 'mtg';
-  const half = (side: Side) => {
-    const name = state.names[side] || `Pemain ${side + 1}`;
-    const change = (delta: number) => () => { act({ type: 'score', game, side, delta }); navigator.vibrate?.(12); };
+  const { board, format, sides, seatsOf } = table(state);
+  const life = GAMES[game].counter === 'Life';
+  const half = (side: number) => {
+    const seats = seatsOf(side);
+    const name = seats.map((i) => state.names[i] || `Pemain ${i + 1}`).join(' & ');
+    const change = (delta: number) => { act({ type: 'score', game, side, delta }); navigator.vibrate?.(delta % 5 ? 12 : 30); };
     return (
       <section className="score-half" key={side} aria-label={name}>
-        <h2>{name}<small>{board.characters[side]?.name ?? GAMES[game].counter}</small></h2>
+        <h2>{name}<small>{seats.map((i) => board.characters[i]?.name).filter(Boolean).join(' & ') || GAMES[game].counter}</small></h2>
         <div className="score-row">
-          <button disabled={!online} onClick={change(-1)} aria-label={`Kurangi 1, ${name}`}>−</button>
+          <HoldButton sign={-1} hold={life} disabled={!online} onChange={change} label={`Kurangi 1, ${name}`}>−</HoldButton>
           <output aria-live="polite">{board.scores[side]}</output>
-          <button disabled={!online} onClick={change(1)} aria-label={`Tambah 1, ${name}`}>+</button>
+          <HoldButton sign={1} hold={life} disabled={!online} onChange={change} label={`Tambah 1, ${name}`}>+</HoldButton>
         </div>
-        {big && <div className="score-steps">{[-10, -5, 5, 10].map((d) => <button key={d} disabled={!online} onClick={change(d)}>{d > 0 ? `+${d}` : `−${-d}`}</button>)}</div>}
       </section>
     );
   };
+  const order = Array.from({ length: sides }, (_, i) => i);
   return (
-    <main className="score" data-game={game}>
-      {half(0)}
-      <p className="score-status" role="status">{online ? `${GAMES[game].label} · ${GAMES[game].counter}` : 'Koneksi terputus, menyambung lagi…'}</p>
-      {half(1)}
+    <main className={`score n${sides}`} data-game={game}>
+      {order.slice(0, Math.ceil(sides / 2)).map(half)}
+      <p className="score-status" role="status">{online ? `${format.label}${life ? ' · tahan + atau − untuk 5' : ''}` : 'Koneksi terputus, menyambung lagi…'}</p>
+      {order.slice(Math.ceil(sides / 2)).map(half)}
+      <Credit />
     </main>
   );
 }

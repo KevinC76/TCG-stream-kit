@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { GAMES, GAME_IDS, type CardRef, type GameId, type MatchState, type Side } from '../../shared/game.ts';
+import { FORMATS } from '../../shared/formats.ts';
+import { GAMES, GAME_IDS, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { Credit } from './Credit.tsx';
 import { upload, useMatch } from './useMatch.ts';
 
 type Match = ReturnType<typeof useMatch>;
 type Kind = 'character' | 'battlefield' | 'card';
+type Slot = 'characters' | 'battlefields';
 type Found = CardRef & { detail: string };
 
 /** Input teks yang mengirim saat selesai diketik, bukan tiap huruf. */
@@ -104,31 +107,30 @@ function Gallery({ game, kind, onPick, selected }: { game: GameId; kind: Kind; o
   );
 }
 
-function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: Side; pick: (slot: 'characters' | 'battlefields', side: Side) => void }) {
+function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: number; pick: (slot: Slot, seat: number) => void }) {
   const g = GAMES[s.game];
-  const b = s.boards[s.game];
+  const { board: b, character, seatsOf } = table(s);
   const score = (delta: number) => m.act({ type: 'score', game: s.game, side, delta });
-  const steps = s.game === 'fab' || s.game === 'mtg' ? [-5, -1, 1, 5] : [-1, 1];
-  const slot = (key: 'characters' | 'battlefields', label: string) => {
-    const card = b[key][side];
+  const steps = g.counter === 'Life' ? [-5, -1, 1, 5] : [-1, 1];
+  const slot = (key: Slot, seat: number, label: string) => {
+    const card = b[key][seat];
     return (
-      <div className="slot">
+      <div className="slot" key={`${key}${seat}`}>
         {card?.image ? <img src={thumb(card.image)} alt="" /> : <span className="noimg" />}
-        <div><small>{label}</small><b>{card?.name ?? 'Belum dipilih'}</b></div>
-        <button className="btn" onClick={() => pick(key, side)}>{card ? 'Ganti' : 'Pilih'}</button>
-        {card && <button className="link" onClick={() => m.act({ type: 'setCard', slot: key, side, card: null })}>Kosongkan</button>}
+        <div><small>{label}</small><b>{card?.name ?? 'Tertutup'}</b></div>
+        <button className="btn" onClick={() => pick(key, seat)}>{card ? 'Ganti' : 'Pilih'}</button>
+        {card && <button className="link" onClick={() => m.act({ type: 'setCard', slot: key, seat, card: null })}>Tutup kartu</button>}
       </div>
     );
   };
   return (
     <section className="panel player">
-      <Field label={`Nama pemain ${side + 1}`} value={s.names[side]} onSave={(name) => m.act({ type: 'setName', side, name })} />
+      {seatsOf(side).map((seat) => <Field key={seat} label={`Nama pemain ${seat + 1}`} value={s.names[seat]} onSave={(name) => m.act({ type: 'setName', seat, name })} />)}
       <div className="big-score">
         <Field label={g.counter} number value={b.scores[side]} onSave={(v) => m.act({ type: 'setScore', side, value: Number(v) })} />
         <div>{steps.map((d) => <button key={d} onClick={() => score(d)}>{d > 0 ? `+${d}` : `−${-d}`}</button>)}</div>
       </div>
-      {g.character && slot('characters', g.character)}
-      {g.battlefield && slot('battlefields', 'Battlefield')}
+      {seatsOf(side).map((seat) => [character && slot('characters', seat, character), g.battlefield && slot('battlefields', seat, 'Battlefield')])}
       <Stepper label="Game wins" value={s.gameWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'gameWins', side, value })} />
       <Stepper label="Round wins" value={s.roundWins[side]} onSet={(value) => m.act({ type: 'setWins', field: 'roundWins', side, value })} />
       <div className="row">
@@ -155,6 +157,21 @@ function Login({ m }: { m: Match }) {
   );
 }
 
+function BackUpload({ game }: { game: GameId }) {
+  const [note, setNote] = useState('');
+  const send = async (f?: File) => {
+    if (!f) return;
+    try { await upload({ game, kind: 'back', name: `Belakang kartu ${GAMES[game].label}` }, f); setNote('Tersimpan. Muat ulang overlay untuk melihatnya.'); } catch (err) { setNote((err as Error).message); }
+  };
+  return (
+    <details>
+      <summary>Ganti gambar belakang kartu {GAMES[game].label}</summary>
+      <input type="file" aria-label="Gambar belakang kartu" accept="image/png,image/jpeg,image/webp" onChange={(e) => send(e.target.files?.[0])} />
+      <p role="status">{note}</p>
+    </details>
+  );
+}
+
 function Addresses({ game }: { game: GameId }) {
   const [info, set] = useState<{ addresses: string[]; port: number } | null>(null);
   useEffect(() => { fetch('/api/info').then((r) => r.json()).then(set, () => {}); }, []);
@@ -174,7 +191,7 @@ function Addresses({ game }: { game: GameId }) {
 export function Control() {
   const m = useMatch();
   const s = m.state;
-  const [picking, setPicking] = useState<{ slot: 'characters' | 'battlefields'; side: Side } | null>(null);
+  const [picking, setPicking] = useState<{ slot: Slot; seat: number } | null>(null);
   const [logoError, setLogoError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { if (picking) dialog.current?.showModal(); else dialog.current?.close(); }, [picking]);
@@ -184,8 +201,9 @@ export function Control() {
   if (!s || !entered) return <Login m={m} />;
 
   const g = GAMES[s.game];
-  const board = s.boards[s.game];
+  const { board, format, sides, character } = table(s);
   const { spotlight } = s;
+  const spotText = { show: 'terbuka di stream', back: 'tertutup', off: 'tidak ada di overlay' }[spotlight.mode];
   const sendLogo = async (f?: File) => {
     if (!f) return;
     try { m.act({ type: 'setLogo', url: (await upload({ kind: 'logo' }, f)).url }); setLogoError(''); } catch (err) { setLogoError((err as Error).message); }
@@ -201,46 +219,59 @@ export function Control() {
       </header>
       <fieldset disabled={!m.operator}>
         <div className="grid">
-          <PlayerPanel m={m} s={s} side={0} pick={(slot, side) => setPicking({ slot, side })} />
-          <PlayerPanel m={m} s={s} side={1} pick={(slot, side) => setPicking({ slot, side })} />
+          {Array.from({ length: sides }, (_, side) => <PlayerPanel key={side} m={m} s={s} side={side} pick={(slot, seat) => setPicking({ slot, seat })} />)}
           <section className="panel match">
             <h2>Pertandingan</h2>
+            <label className="field"><span>Format</span>
+              <select value={format.id} onChange={(e) => m.act({ type: 'setFormat', format: e.target.value })}>
+                {FORMATS[s.game].map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+              </select>
+            </label>
+            {!format.team && (
+              <label className="field"><span>Jumlah pemain</span>
+                <select value={board.players} onChange={(e) => m.act({ type: 'setNumber', field: 'players', value: Number(e.target.value) })}>{[2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select>
+              </label>
+            )}
             <Field label="Nama event" value={s.eventName} onSave={(value) => m.act({ type: 'setText', field: 'eventName', value })} />
             <Field label="Label ronde" value={s.roundLabel} onSave={(value) => m.act({ type: 'setText', field: 'roundLabel', value })} />
-            <Field label="Game untuk menang (Bo3 = 2)" number value={s.winsNeeded} onSave={(v) => m.act({ type: 'setNumber', field: 'winsNeeded', value: Number(v) })} />
+            <Field label="Game untuk menang (Bo3 = 2)" number value={board.winsNeeded} onSave={(v) => m.act({ type: 'setNumber', field: 'winsNeeded', value: Number(v) })} />
             {s.game === 'riftbound'
-              ? <Field label="Target poin" number value={s.target} onSave={(v) => m.act({ type: 'setNumber', field: 'target', value: Number(v) })} />
-              : <Field label={`${g.counter} awal${s.game === 'mtg' ? ' (Commander = 40)' : ''}`} number value={board.start} onSave={(v) => m.act({ type: 'setNumber', field: 'start', value: Number(v) })} />}
+              ? <Field label="Target poin" number value={board.target} onSave={(v) => m.act({ type: 'setNumber', field: 'target', value: Number(v) })} />
+              : <Field label={`${g.counter} awal (berlaku saat reset)`} number value={board.start} onSave={(v) => m.act({ type: 'setNumber', field: 'start', value: Number(v) })} />}
             <div className="row">
               <button className="btn" onClick={() => m.act({ type: 'resetScores' })}>Reset {g.counter.toLowerCase()}</button>
-              <button className="btn" onClick={() => m.act({ type: 'swapSides' })}>Tukar sisi</button>
+              {sides === 2 && <button className="btn" onClick={() => m.act({ type: 'swapSides' })}>Tukar sisi</button>}
               <button className="btn" onClick={() => m.act({ type: 'newMatch' })}>Pertandingan baru</button>
             </div>
             <label className="field"><span>Logo toko</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => sendLogo(e.target.files?.[0])} /></label>
             {s.logo && <button className="link" onClick={() => m.act({ type: 'setLogo', url: null })}>Hapus logo</button>}
+            <BackUpload key={s.game} game={s.game} />
             {logoError && <p className="error" role="alert">{logoError}</p>}
           </section>
         </div>
         <section className="panel">
           <div className="spot-head">
             <h2>Spotlight kartu</h2>
-            <span>{spotlight.card ? `${spotlight.card.name}: ${spotlight.visible ? 'sedang tampil' : 'disembunyikan'}` : 'Klik kartu untuk menampilkannya di stream'}</span>
-            {spotlight.card && <button className="btn primary" onClick={() => m.act({ type: 'spotlightVisible', visible: !spotlight.visible })}>{spotlight.visible ? 'Sembunyikan' : 'Tampilkan lagi'}</button>}
+            <span>{spotlight.card ? `${spotlight.card.name}: ${spotText}` : `Kartu ${spotText}. Klik kartu untuk membukanya di stream.`}</span>
+            {spotlight.card && spotlight.mode !== 'show' && <button className="btn primary" onClick={() => m.act({ type: 'spotlightMode', mode: 'show' })}>Buka kartu</button>}
+            {spotlight.mode !== 'back' && <button className={`btn ${spotlight.mode === 'show' ? 'primary' : ''}`} onClick={() => m.act({ type: 'spotlightMode', mode: 'back' })}>Tutup kartu</button>}
+            {spotlight.mode !== 'off' && <button className="btn" onClick={() => m.act({ type: 'spotlightMode', mode: 'off' })}>Hilangkan dari overlay</button>}
           </div>
-          <Gallery key={s.game} game={s.game} kind="card" selected={spotlight.visible ? spotlight.card?.id : undefined} onPick={(card) => m.act({ type: 'spotlight', card })} />
+          <Gallery key={s.game} game={s.game} kind="card" selected={spotlight.mode === 'show' ? spotlight.card?.id : undefined} onPick={(card) => m.act({ type: 'spotlight', card })} />
         </section>
       </fieldset>
       <Addresses game={s.game} />
       <footer>
+        <Credit />
         <p>TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
         <p>Proyek penggemar tidak resmi. Kartu dan artwork adalah milik Riot Games, Legend Story Studios, Wizards of the Coast, dan Takara Tomy.</p>
       </footer>
       <dialog ref={dialog} onClose={() => setPicking(null)} aria-label="Pilih kartu">
         {picking && (
           <>
-            <div className="spot-head"><h2>{picking.slot === 'characters' ? g.character : 'Battlefield'} untuk {s.names[picking.side]}</h2><button className="btn" onClick={() => setPicking(null)}>Tutup</button></div>
-            <Gallery game={s.game} kind={picking.slot === 'characters' ? 'character' : 'battlefield'} selected={board[picking.slot][picking.side]?.id}
-              onPick={(card) => { m.act({ type: 'setCard', slot: picking.slot, side: picking.side, card }); setPicking(null); }} />
+            <div className="spot-head"><h2>{picking.slot === 'characters' ? character : 'Battlefield'} untuk {s.names[picking.seat]}</h2><button className="btn" onClick={() => setPicking(null)}>Tutup</button></div>
+            <Gallery game={s.game} kind={picking.slot === 'characters' ? 'character' : 'battlefield'} selected={board[picking.slot][picking.seat]?.id}
+              onPick={(card) => { m.act({ type: 'setCard', slot: picking.slot, seat: picking.seat, card }); setPicking(null); }} />
           </>
         )}
       </dialog>
