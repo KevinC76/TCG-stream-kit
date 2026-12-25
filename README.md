@@ -4,23 +4,83 @@ A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The 
 
 A community project, free and noncommercial. Works on Windows and macOS.
 
-## Getting started
+## Step by step: from download to OBS
 
-1. Install [Node.js LTS](https://nodejs.org) (22.18 or newer).
-2. Download this repo with **Code > Download ZIP** and extract it, or use `git clone`.
-3. Double-click **Start (Windows).bat** or **Start (Mac).command**.
+You do not need to know programming. Follow the parts in order. Parts 1 to 3 are only needed once.
 
-The first start needs internet and a few minutes to set up the app and the cards. The operator page then opens by itself. Keep the terminal window open during the stream.
+### Part 1. Install two free programs
 
-From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`.
+1. **Node.js** runs the scoreboard. Open [nodejs.org](https://nodejs.org), download the **LTS** version, open the file and keep clicking **Next** or **Continue** until it is finished.
+2. **OBS Studio** sends the video. Open [obsproject.com](https://obsproject.com), download it for your computer and install it the same way.
 
-The terminal shows the addresses and the operator PIN.
+### Part 2. Download and start the scoreboard
 
-- `/control`: operator page (PIN).
-- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`: score on phones, no sign-in.
-- `/overlay`: everything for OBS. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
+1. At the top of this page, click the green **Code** button, then **Download ZIP**.
+2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On a Mac, double-click it.
+3. Open the extracted folder and double-click:
+   - Windows: **Start (Windows).bat**
+   - Mac: **Start (Mac).command**
+4. Wait. The first time takes a few minutes and needs internet, because it downloads the cards.
+5. A text window shows a **PIN**, and the operator page opens in your browser. Type the PIN there.
 
-`npm run obs` builds the OBS scenes for you. Full steps: [docs/obs-guide.md](docs/obs-guide.md).
+**Do not close the text window.** Closing it turns the scoreboard off.
+
+> **Is your computer blocking the file?**
+> - Windows: click **More info**, then **Run anyway**. If Windows asks about network access for Node.js, click **Allow**.
+> - Mac: open **System Settings** > **Privacy & Security**, scroll down and click **Open Anyway**.
+
+### Part 3. Connect it to OBS
+
+1. Plug in the camera that points at the table.
+2. Open OBS. If it shows a setup wizard, you can cancel it.
+3. In the menu at the top, click **Tools**, then **WebSocket Server Settings**.
+4. Check **Enable WebSocket server**, click **Apply**, then **OK**. This lets the scoreboard talk to OBS.
+5. Go back to the scoreboard folder and double-click:
+   - Windows: **Connect OBS (Windows).bat**
+   - Mac: **Connect OBS (Mac).command**
+6. **Mac only:** the first time, the window asks you to add one **Browser** source in OBS yourself. Follow the steps it shows, then press Enter.
+7. The window lists your cameras. Type the number of the table camera and press Enter. If the computer asks whether OBS may use the camera, click **Allow**.
+
+OBS now has these scenes, in the **Scenes** box at the bottom left:
+
+| Scene | When to use it |
+| --- | --- |
+| **TCG Starting Soon** | Before the match |
+| **TCG Match** | Two players, or two teams |
+| **TCG Match (3-4 players)** | Commander and other games with 3 or 4 separate players |
+| **TCG Break** | Between matches |
+
+Click a scene to show it.
+
+### Part 4. Connect the players' phones
+
+1. Connect the phones to the **same Wi-Fi** as the computer.
+2. On the operator page, find **Addresses** and type the address for your game into the phone's browser. It looks like `http://192.168.1.10:3000/score/fab`.
+3. Tap **+** on the phone. The number in OBS changes right away.
+
+### Part 5. Go live
+
+1. In OBS, open **Settings** > **Stream** and sign in to YouTube, Twitch or another service. This is needed once.
+2. Check that the microphone bar moves in the **Audio Mixer** box.
+3. Click **TCG Starting Soon**, then **Start Streaming**.
+4. When the match begins, click **TCG Match**.
+
+### Every time you stream
+
+1. Double-click **Start** and leave the text window open.
+2. Open OBS.
+3. Click the scene you need, then **Start Streaming**.
+
+### Something is not working?
+
+| Problem | What to do |
+| --- | --- |
+| The scoreboard is empty in OBS | Check that the **Start** window is open. Then, in OBS, right-click **TCG Overlay** > **Properties** > **Refresh cache of current page**. |
+| "Could not connect to OBS" | Check that OBS is open, then repeat steps 3 to 5 in Part 3. |
+| The camera is black or missing | Close other programs that use the camera, then double-click **Connect OBS** again and choose the camera. |
+| The phone cannot open the address | Check that the phone is on the same Wi-Fi, and not on a guest Wi-Fi. |
+
+More help and settings: [docs/obs-guide.md](docs/obs-guide.md).
 
 ## Formats
 
@@ -60,6 +120,12 @@ Card images are not included in this repo; each user downloads them from the ori
 - Scoring works without internet. Card images that were never opened and new MTG searches need internet.
 
 ## Development
+
+From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.18 or newer. `npm run obs` sets up OBS.
+
+- `/control`: operator page (PIN).
+- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`: score on phones, no sign-in.
+- `/overlay`: everything for OBS. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
 `npm test` checks the rules and the server. `npm run e2e` tests through Google Chrome. `npm run typecheck` checks types.
 

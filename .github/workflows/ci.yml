@@ -36,3 +36,10 @@ jobs:
         run: |
           './Start (Mac).command' &
           curl -sSf -o /dev/null -w "%{http_code}" --retry 40 --retry-delay 3 --retry-all-errors http://localhost:3000/control
+      - name: Connect OBS file (Windows), without OBS
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call ".\Connect OBS (Windows).bat" > connect.txt 2>&1 < nul
+          type connect.txt
+          findstr /C:"Could not connect to OBS" connect.txt
