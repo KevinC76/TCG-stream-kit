@@ -108,6 +108,18 @@ More help and settings: [docs/obs-guide.md](docs/obs-guide.md).
 - **One Piece:** Standard, Extra Regulation, Top Cut, Sealed, Booster Draft, 2-on-2 Battle. Choosing a Leader sets the starting life (2 less in 2-on-2).
 - **Gundam:** Standard, Top Cut, Sealed, Booster Draft, Team Battle, Battle Royale. The number shows the shields left: 6, or 8 per team. The Base is not counted.
 
+![Pokémon on stream: Prize cards left for each player and a Pikachu card on the right](docs/images/overlay-pokemon.jpg)
+
+*Pokémon, with the Prize cards left.*
+
+![One Piece on stream: each player's Leader and life, and a Monkey.D.Luffy card on the right](docs/images/overlay-one-piece.jpg)
+
+*One Piece, with each player's Leader and life.*
+
+![Gundam on stream: shields left for each player and an Aile Strike Gundam card on the right](docs/images/overlay-gundam.jpg)
+
+*Gundam, with the shields left.*
+
 The format sets the number of players, starting score and number of games. The operator can still change every number.
 
 Each player can have a main card on the overlay: a legend, hero, commander, partner or Leader. Formats without one have a **Key card** slot that accepts any card.
@@ -162,7 +174,7 @@ The code is licensed under [MIT](LICENSE). The license does not cover game names
 
 Riot's official gallery and Riftcodex (Riftbound), the-fab-cube including its branches for new sets (Flesh and Blood), Scryfall (MTG), the Duel Masters Wiki through dabu/duelmasters-cockatrice (Duel Masters), PokemonTCG/pokemon-tcg-data (Pokémon), OPTCG API and the official site (One Piece), and deckodex/tcg-data (Gundam). Card back images: Riftbound-TTS, Talishar, Scryfall, Wikipedia, the official Pokémon TCG site and MOOgiwara. Pokémon type logos: partywhale/pokemon-type-icons (MIT).
 
-Official One Piece pictures carry a "SAMPLE" mark. There is no Gundam card back yet, so the overlay shows the game's name; upload one with **Replace the Gundam card back** on the operator page.
+One Piece and Gundam pictures carry the publisher's "SAMPLE" mark. There is no Gundam card back yet, so the overlay shows the game's name; upload one with **Replace the Gundam card back** on the operator page.
 
 TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 
