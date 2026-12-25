@@ -19,11 +19,12 @@ async function fakeObs(t: TestContext, kinds: string[]) {
     GetVideoSettings: () => ({ baseWidth: 1366, baseHeight: 768 }),
     GetInputKindList: () => ({ inputKinds: kinds }),
     GetSceneList: () => ({ scenes: [...scenes.keys()].map((sceneName) => ({ sceneName })) }),
-    GetInputList: () => ({ inputs: [...inputs.keys()].map((inputName) => ({ inputName })) }),
+    GetInputList: () => ({ inputs: [...inputs].map(([inputName, i]) => ({ inputName, inputKind: i.kind })) }),
     GetSceneItemList: (d) => ({ sceneItems: scenes.get(d.sceneName) }),
     CreateScene: (d) => { scenes.set(d.sceneName, []); },
     CreateInput: (d) => { inputs.set(d.inputName, { kind: d.inputKind, settings: d.inputSettings }); return add(d.sceneName, d.inputName); },
     CreateSceneItem: (d) => add(d.sceneName, d.sourceName),
+    SetSceneItemIndex: (d) => { const l = scenes.get(d.sceneName)!; const [item] = l.splice(l.findIndex((i) => i.sceneItemId === d.sceneItemId), 1); l.splice(d.sceneItemIndex, 0, item); },
     SetSceneItemTransform: (d) => { moves.push(d.sceneName); },
     SetInputSettings: (d) => { Object.assign(inputs.get(d.inputName)!.settings, d.inputSettings); },
     GetInputSettings: (d) => ({ inputSettings: inputs.get(d.inputName)!.settings }),
@@ -51,7 +52,16 @@ const overlayUrl = 'http://localhost:3000/overlay';
 for (const [name, kinds] of [['macOS', MAC], ['Windows', WINDOWS]] as const) test(`OBS setup on ${name}: overlay above the camera, and a second run changes nothing`, async (t) => {
   const obs = await fakeObs(t, [...kinds]);
   const { call, close } = await connect(obs.url, 'secret');
-  const first = await setup(call, { overlayUrl });
+  let first = await setup(call, { overlayUrl });
+  assert.equal(first.byHand, name === 'macOS');
+  if (first.byHand) {
+    // Creating the first Browser source over WebSocket crashes OBS on macOS, so the script must not do it.
+    assert.ok(![...obs.inputs.values()].some((i) => i.kind === 'browser_source'));
+    obs.inputs.set(SOURCES.overlay, { kind: 'browser_source', settings: { url: 'https://obsproject.com/browser-source' } });
+    obs.scenes.get(SCENES.match)!.unshift({ sourceName: SOURCES.overlay, sceneItemId: 99 });
+    first = await setup(call, { overlayUrl });
+    assert.equal(first.byHand, false);
+  }
   assert.deepEqual([...obs.scenes.keys()], ['Scene', ...Object.values(SCENES)]);
   assert.deepEqual(obs.scenes.get(SCENES.match)!.map((i) => i.sourceName), [SOURCES.camera, SOURCES.overlay]);
   assert.equal(obs.inputs.get(SOURCES.overlay)!.settings.url, overlayUrl);

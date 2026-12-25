@@ -12,6 +12,7 @@ On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).comma
 2. In a terminal in the project folder, run `npm run obs`. It adds these scenes and lists the cameras:
    - **TCG Match**: the table camera with the overlay on top.
    - **TCG Starting Soon** and **TCG Break**: a plain screen with text you can edit in OBS.
+   On macOS it asks you to add one Browser source by hand first, because OBS for Mac crashes when a script adds the first one. Follow the steps it prints, then run it again.
 3. Choose the table camera with part of its name, for example `npm run obs -- --camera "Logitech"`. If the system asks, allow OBS to use the camera.
 
 It is safe to run again. It only adds what is missing, keeps anything you moved, never deletes your own scenes and never starts a stream. The sound and the streaming account are still set in OBS.

@@ -70,7 +70,8 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
     return found;
   };
   const scenes = new Set((await call('GetSceneList')).scenes.map((s: Data) => s.sceneName));
-  const inputs = new Set((await call('GetInputList')).inputs.map((i: Data) => i.inputName));
+  const existing = (await call('GetInputList')).inputs as Data[];
+  const inputs = new Set(existing.map((i) => i.inputName));
   const added: string[] = [];
   const full = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: width, boundsHeight: height };
   const centre = { positionX: width / 2, positionY: height / 2, alignment: 0 };
@@ -100,8 +101,21 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   await scene(SCENES.match);
   // Later items sit on top, so the overlay goes last.
   await place(SCENES.match, SOURCES.camera, camera, {}, full);
-  await place(SCENES.match, SOURCES.overlay, kind(/^browser_source/), browser, full);
-  await call('SetInputSettings', { inputName: SOURCES.overlay, inputSettings: { url: options.overlayUrl }, overlay: true });
+  // On macOS, OBS starts its browser engine on whichever thread asks first. Over WebSocket that is the
+  // wrong one: pages stay blank and OBS crashes. So the first Browser source has to be added by hand.
+  const byHand = camera.startsWith('macos') || camera.startsWith('av_capture') ? !existing.some((i) => String(i.inputKind).startsWith('browser_source')) : false;
+  if (!byHand) {
+    await place(SCENES.match, SOURCES.overlay, kind(/^browser_source/), browser, full);
+    const { url } = (await call('GetInputSettings', { inputName: SOURCES.overlay })).inputSettings;
+    if (url !== options.overlayUrl) {
+      // Added by hand, or the address changed: fill in everything, then fit it to the canvas on top.
+      await call('SetInputSettings', { inputName: SOURCES.overlay, inputSettings: browser, overlay: true });
+      const items = (await call('GetSceneItemList', { sceneName: SCENES.match })).sceneItems as Data[];
+      const { sceneItemId } = items.find((i) => i.sourceName === SOURCES.overlay)!;
+      await call('SetSceneItemTransform', { sceneName: SCENES.match, sceneItemId, sceneItemTransform: full });
+      await call('SetSceneItemIndex', { sceneName: SCENES.match, sceneItemId, sceneItemIndex: items.length - 1 });
+    }
+  }
   for (const [name, source, line] of [[SCENES.soon, SOURCES.soon, 'Starting soon'], [SCENES.pause, SOURCES.pause, 'Be right back']]) {
     await scene(name);
     // OBS colours are ABGR: this is #14171c, the overlay's own dark tone.
@@ -123,7 +137,7 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
     const current = (await call('GetInputSettings', { inputName: SOURCES.camera })).inputSettings[property];
     chosen = cameras.find((c) => c.value === current)?.name ?? null;
   }
-  return { added, cameras: cameras.map((c) => c.name), chosen, width, height };
+  return { added, cameras: cameras.map((c) => c.name), chosen, byHand, width, height };
 }
 
 /** OBS keeps its own WebSocket password on this computer, so nobody has to type it. */
@@ -147,6 +161,10 @@ async function main() {
     const r = await setup(call, { overlayUrl: `${base}/overlay`, camera });
     console.log(r.added.length ? `Added to OBS:\n${r.added.map((a) => `  ${a}`).join('\n')}` : 'OBS already has every scene and source.');
     console.log(`Canvas: ${r.width}x${r.height}`);
+    if (r.byHand) console.log(`One step to do by hand on macOS:
+  1. In OBS, select the scene "${SCENES.match}".
+  2. Under Sources, click + > Browser, name it exactly "${SOURCES.overlay}", then click OK twice.
+  3. Run this command again. It fills in the rest.`);
     if (r.chosen) console.log(`Table camera: ${r.chosen}`);
     else if (r.cameras.length) console.log(`No table camera chosen yet. Run: npm run obs -- --camera "NAME"\nCameras: ${r.cameras.join(', ')}`);
     else console.log('OBS sees no camera. Connect one and allow camera access for OBS, then run this again.');
