@@ -11,6 +11,7 @@ On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).comma
 1. In OBS, open **Tools** > **WebSocket Server Settings**, check **Enable WebSocket server**, then click **OK**. This is needed once. Keep the password on.
 2. In a terminal in the project folder, run `npm run obs`. It adds these scenes and lists the cameras:
    - **TCG Match**: a dark background, the table camera at the top left as wide as the player bars, and the overlay on top. The right column shows the card and logos.
+   - **TCG Match (3-4 players)**: the same, with the camera between the top and bottom player bars. Use it for Commander, Ultimate Pit Fight, Duel Party, Skirmish and War. The camera picture is cropped at the top and bottom to fit. Team formats with two bars (2v2, Two-Headed Giant) use **TCG Match**.
    - **TCG Starting Soon** and **TCG Break**: a plain screen with text you can edit in OBS.
    On macOS it asks you to add one Browser source by hand first, because OBS for Mac crashes when a script adds the first one. Follow the steps it prints, then run it again.
 3. Choose the table camera with part of its name, for example `npm run obs -- --camera "Logitech"`. If the system asks, allow OBS to use the camera.

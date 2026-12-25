@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readJson } from '../server/files.ts';
 
-export const SCENES = { match: 'TCG Match', soon: 'TCG Starting Soon', pause: 'TCG Break' };
+export const SCENES = { match: 'TCG Match', multi: 'TCG Match (3-4 players)', soon: 'TCG Starting Soon', pause: 'TCG Break' };
 export const SOURCES = { overlay: 'TCG Overlay', camera: 'TCG Table Camera', backdrop: 'TCG Backdrop', soon: 'TCG Starting Text', pause: 'TCG Break Text' };
 
 type Data = Record<string, any>;
@@ -76,6 +76,8 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   const full = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: width, boundsHeight: height };
   // As wide as the player bars. The bars and battlefields sit in the dark space below, so nothing hides the table.
   const table = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_OUTER', boundsAlignment: 0, boundsWidth: width * 0.75, boundsHeight: height * 0.75, cropToBounds: true };
+  // With 3-4 players there are bars above and below. This is the space between them, battlefields included.
+  const between = { ...table, positionY: height * (237 / 1080), boundsHeight: height * (594 / 1080) };
   // OBS colours are ABGR: this is #14171c, the overlay's own dark tone.
   const dark = { color: 0xff1c1714, width, height };
   const centre = { positionX: width / 2, positionY: height / 2, alignment: 0 };
@@ -128,6 +130,10 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
       await call('SetSceneItemIndex', { sceneName: SCENES.match, sceneItemId, sceneItemIndex: items.length - 1 });
     }
   }
+  await scene(SCENES.multi);
+  await place(SCENES.multi, SOURCES.backdrop, kind(/^color_source/), dark, full);
+  await place(SCENES.multi, SOURCES.camera, camera, {}, between);
+  if (!byHand) await place(SCENES.multi, SOURCES.overlay, kind(/^browser_source/), browser, full);
   for (const [name, source, line] of [[SCENES.soon, SOURCES.soon, 'Starting soon'], [SCENES.pause, SOURCES.pause, 'Be right back']]) {
     await scene(name);
     await place(name, SOURCES.backdrop, kind(/^color_source/), dark, full);

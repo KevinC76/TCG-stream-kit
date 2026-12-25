@@ -64,7 +64,7 @@ for (const [name, kinds] of [['macOS', MAC], ['Windows', WINDOWS]] as const) tes
     assert.equal(first.byHand, false);
   }
   assert.deepEqual([...obs.scenes.keys()], ['Scene', ...Object.values(SCENES)]);
-  assert.deepEqual(obs.scenes.get(SCENES.match)!.map((i) => i.sourceName), [SOURCES.backdrop, SOURCES.camera, SOURCES.overlay]);
+  for (const s of [SCENES.match, SCENES.multi]) assert.deepEqual(obs.scenes.get(s)!.map((i) => i.sourceName), [SOURCES.backdrop, SOURCES.camera, SOURCES.overlay]);
   assert.equal(obs.inputs.get(SOURCES.overlay)!.settings.url, overlayUrl);
   assert.deepEqual([first.cameras, first.chosen], [['Logitech C920', 'FaceTime'], null]);
   const moves = obs.moves.length;
