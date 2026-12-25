@@ -11,7 +11,7 @@ On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).comma
 1. In OBS, open **Tools** > **WebSocket Server Settings**, check **Enable WebSocket server**, then click **OK**. This is needed once. Keep the password on.
 2. Double-click **Connect OBS (Windows).bat** or **Connect OBS (Mac).command**. It adds these scenes:
    - **TCG Match**: a dark background, the table camera at the top left as wide as the player bars, and the overlay on top. The right column shows the card and logos.
-   - **TCG Match (3-4 players)**: the same, with the camera between the top and bottom player bars. Use it for Commander, Ultimate Pit Fight, Duel Party, Skirmish and War. The camera picture is cropped at the top and bottom to fit. Team formats with two bars (2v2, Two-Headed Giant) use **TCG Match**.
+   - **TCG Match (3-4 players)**: the same, with the camera between the top and bottom player bars. Use it for Commander, Ultimate Pit Fight, Duel Party, Skirmish, War, One Piece 2-on-2 and Gundam Battle Royale. The camera picture is cropped at the top and bottom to fit. Team formats with two bars (2v2, Two-Headed Giant, Gundam Team Battle) use **TCG Match**.
    - **TCG Starting Soon** and **TCG Break**: a plain screen with text you can edit in OBS.
    On macOS it asks you to add one Browser source by hand first, because OBS for Mac crashes when a script adds the first one. Follow the steps in the window, then press Enter.
 3. Type the number of the table camera, then press Enter. If the system asks, allow OBS to use the camera.
@@ -64,10 +64,10 @@ Use two Browser sources instead of `/overlay`:
 
 - The player bars use 3/4 of the screen width. The right quarter is for the card with the logos below it. If you set up OBS by hand, put a dark colour source at the back and make the table camera 1440 x 810 at the top left.
 - Upload up to 6 logos at once in the Match section. Empty edges are trimmed and the size is adjusted automatically.
-- When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana or civilization. Two colours mean cards that have both. Filters work without typing a name.
+- When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana, civilization, energy type or card colour. For Duel Masters, Pokémon, One Piece and Gundam you can also search by set or card number, for example `pikachu 151` or `OP01-001`. Two colours mean cards that have both. Filters work without typing a name.
 - `/control` can be open on several laptops at once. Changes and uploads from one appear on the others right away.
 - Choose the **Format** in the Match section. Changing it resets the score and game wins.
-- To change a player's legend, hero, commander, partner or key card, click **Choose** or **Change** in that player's panel.
+- To change a player's legend, hero, commander, partner, Leader or key card, click **Choose** or **Change** in that player's panel.
 - In Flesh and Blood and Magic, hold + or − on the phone to change the score by 5.
 - Use Card spotlight to show the card a player is playing. When no card is shown, it appears face down.
 - **Win game** adds a game win and resets the score. Change the main card or battlefields afterwards if needed.

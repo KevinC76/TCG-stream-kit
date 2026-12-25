@@ -73,14 +73,14 @@ function Picture({ src, className, fallback = null }: { src: string; className?:
 /** The version number changes on every upload, so a new card back is used right away. */
 const Library = createContext(0);
 const useBack = (game: GameId) => `/img/back/${game}?v=${useContext(Library)}`;
-const Back = ({ src }: { src: string }) => <div className="ov-back"><Picture key={src} src={src} /></div>;
+const Back = ({ src, game }: { src: string; game: GameId }) => <div className="ov-back"><Picture key={src} src={src} fallback={<b>{GAMES[game].label}</b>} /></div>;
 
 function Portrait({ card, game }: { card: CardRef | null; game: GameId }) {
   const back = useBack(game);
   const src = card ? card.cutout ?? card.image : null;
   return (
     <Flip id={src ? `${card!.id}|${src}` : back} src={src ?? back} className="ov-portrait">
-      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture key={src} src={src} fallback={<Back src={back} />} /></div> : <Back src={back} />}
+      {src ? <div className={card!.cutout ? 'ov-cutout' : 'ov-crop'}><Picture key={src} src={src} fallback={<Back src={back} game={game} />} /></div> : <Back src={back} game={game} />}
     </Flip>
   );
 }
@@ -90,7 +90,7 @@ function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
   const src = card?.image ?? null;
   return (
     <Flip id={card ? `${card.id}|${src}` : back} src={src ?? back} className="ov-field">
-      {src ? <Picture key={src} src={src} fallback={<Back src={back} />} /> : <Back src={back} />}
+      {src ? <Picture key={src} src={src} fallback={<Back src={back} game={game} />} /> : <Back src={back} game={game} />}
       {card && <p>{card.name}</p>}
     </Flip>
   );
@@ -128,7 +128,7 @@ function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotligh
   return (
     <div className={`ov-spot ${open ? 'in' : ''}`}>
       <Flip id={open ? `${card.id}|${src}` : back} src={open ? src : back} className="ov-spot-card">
-        {open ? (src ? <Picture key={src} src={src} fallback={<p>{card.name}</p>} /> : <p>{card.name}</p>) : <Back src={back} />}
+        {open ? (src ? <Picture key={src} src={src} fallback={<p>{card.name}</p>} /> : <p>{card.name}</p>) : <Back src={back} game={game} />}
       </Flip>
     </div>
   );
@@ -160,7 +160,7 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
                 <div className="ov-rounds"><b>{state.roundWins[0]}</b><span>Round wins</span><b>{state.roundWins[1]}</b></div>
               </>
             ) : <div className="ov-label">{state.roundLabel}</div>}
-            <small>{format.label.replace(/ \(.*\)$/, '')}{state.game === 'riftbound' ? ` · ${board.target} points` : ''}</small>
+            <small>{format.label.replace(/ \(.*\)$/, '')}{state.game === 'riftbound' ? ` · ${board.target} points` : g.note && ` · ${g.note}`}</small>
           </section>
         </main>
       )}

@@ -1,4 +1,4 @@
-/** Colour filters for the card gallery: domain, pitch, mana and civilization. */
+/** Colour filters for the card gallery: domain, pitch, mana, civilization, energy type and card colour. */
 import type { GameId } from './game.ts';
 
 export interface Color {
@@ -43,6 +43,36 @@ export const COLORS: Record<GameId, Color[]> = {
     { id: 'r', label: 'Fire', hex: '#d23c2c' },
     { id: 'g', label: 'Nature', hex: '#3f9b4c' },
     { id: 'c', label: 'Zero', hex: '#a7aeb8', alone: true },
+  ],
+  pokemon: [
+    { id: 'grass', label: 'Grass', hex: '#63bc5a' },
+    { id: 'fire', label: 'Fire', hex: '#ff9d55' },
+    { id: 'water', label: 'Water', hex: '#5090d6' },
+    { id: 'lightning', label: 'Lightning', hex: '#f4d23c' },
+    { id: 'psychic', label: 'Psychic', hex: '#fa7179' },
+    { id: 'fighting', label: 'Fighting', hex: '#ce416b' },
+    { id: 'darkness', label: 'Darkness', hex: '#5a5465' },
+    { id: 'metal', label: 'Metal', hex: '#5a8ea2' },
+    { id: 'dragon', label: 'Dragon', hex: '#0b6dc3' },
+    { id: 'fairy', label: 'Fairy', hex: '#ec8fe6' },
+    { id: 'colorless', label: 'Colourless', hex: '#919aa2', alone: true },
+    { id: 'trainer', label: 'Trainer & Energy', hex: '#e8e3d6', alone: true },
+  ],
+  'one-piece': [
+    { id: 'red', label: 'Red', hex: '#d8323a' },
+    { id: 'green', label: 'Green', hex: '#2f9b62' },
+    { id: 'blue', label: 'Blue', hex: '#2f7fd0' },
+    { id: 'purple', label: 'Purple', hex: '#8a4aa8' },
+    { id: 'black', label: 'Black', hex: '#4a4f59' },
+    { id: 'yellow', label: 'Yellow', hex: '#e6c422' },
+  ],
+  gundam: [
+    { id: 'blue', label: 'Blue', hex: '#2f7fd0' },
+    { id: 'green', label: 'Green', hex: '#2f9b62' },
+    { id: 'red', label: 'Red', hex: '#d8323a' },
+    { id: 'white', label: 'White', hex: '#eceff3' },
+    { id: 'purple', label: 'Purple', hex: '#8a4aa8' },
+    { id: 'colorless', label: 'No colour', hex: '#8a929e', alone: true },
   ],
 };
 

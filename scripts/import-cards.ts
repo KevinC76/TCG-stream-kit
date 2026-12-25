@@ -1,6 +1,7 @@
 /** Downloads card lists into data/cards. `--images` also stores legend, hero and battlefield images. */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
 import { readJson, writeAtomic } from '../server/files.ts';
 import { Cards, IMPORT_VERSION, USER_AGENT, cutoutName, sniff, type CatalogCard } from '../server/cards.ts';
 
@@ -146,16 +147,78 @@ async function duelMasters(): Promise<CatalogCard[]> {
   return [...found.values()];
 }
 
+/** Reads the JSON files in a tar archive: 512-byte headers, each followed by the file itself. */
+function* tarJson(tar: Buffer): Generator<[string, any]> {
+  for (let at = 0; at + 512 <= tar.length && tar[at]; ) {
+    const name = tar.toString('utf8', at, at + 100).replace(/\0.*$/s, '');
+    const size = parseInt(tar.toString('latin1', at + 124, at + 136), 8) || 0;
+    if (name.endsWith('.json')) yield [name.slice(name.indexOf('/') + 1), JSON.parse(tar.toString('utf8', at + 512, at + 512 + size))];
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+}
+
+/** Every English card in one small download, newest sets first. */
+async function pokemon(): Promise<CatalogCard[]> {
+  const tar = gunzipSync(Buffer.from(await (await get('https://codeload.github.com/PokemonTCG/pokemon-tcg-data/tar.gz/HEAD')).arrayBuffer()));
+  const files = new Map(tarJson(tar));
+  const sets: any[] = [...files.get('sets/en.json')].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
+  return sets.flatMap((set) => (files.get(`cards/en/${set.id}.json`) ?? []).map((c: any): CatalogCard => ({
+    id: c.id, name: c.name, kind: 'card', detail: `${c.supertype} · ${set.name} · ${c.number}/${set.printedTotal}`, source: c.images?.large ?? c.images?.small ?? null, credit: c.artist,
+    colors: c.supertype === 'Pokémon' ? (c.types ?? ['Colorless']).map((t: string) => t.toLowerCase()) : ['trainer'],
+  })));
+}
+
+/** One entry per card number, with the regular picture instead of the alternate arts. */
+async function onePiece(): Promise<CatalogCard[]> {
+  const lists: any[][] = await Promise.all(['allSetCards', 'allSTCards', 'allPromos'].map((l) => json(`https://optcgapi.com/api/${l}/`)));
+  const found = new Map<string, { regular: boolean; card: CatalogCard }>();
+  for (const c of lists.flat()) {
+    const id = c.card_set_id;
+    const regular = c.card_image_id === id;
+    const prev = found.get(id);
+    if (!id || (prev && (prev.regular || !regular))) continue;
+    const life = Number(c.life);
+    const colors = String(c.card_color ?? '').toLowerCase().split(/[ /]+/).filter((x) => /^(red|green|blue|purple|black|yellow)$/.test(x));
+    found.set(id, { regular, card: {
+      id, name: c.card_name.replace(/( \([^)]*\))+$/, ''), kind: c.card_type === 'Leader' ? 'character' : 'card', detail: `${id} · ${c.card_type}${colors.length ? ` · ${colors.join(' ')}` : ''}`,
+      // The official site is faster and always has the regular picture, but misses some promos.
+      source: id.startsWith('P-') && c.card_image ? c.card_image : `https://en.onepiece-cardgame.com/images/cardlist/card/${id}.png`, colors, ...(c.card_type === 'Leader' && life > 0 && life < 20 && { life }),
+    } });
+  }
+  const cards = [...found.values()].map((f) => f.card);
+  // A few promos have no picture anywhere.
+  await Promise.all(cards.filter((c) => c.id.startsWith('P-') && c.source!.includes('onepiece-cardgame.com')).map(async (c) => {
+    const res = await fetch(c.source!, { method: 'HEAD', headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+    if (res?.status === 404) c.source = null;
+  }));
+  return cards;
+}
+
+async function gundam(): Promise<CatalogCard[]> {
+  const raw = await json('https://raw.githubusercontent.com/deckodex/tcg-data/HEAD/data/gundam/cards.json');
+  const list: any[] = Array.isArray(raw) ? raw : raw.cards;
+  return list.filter((c) => !/RESOURCE/.test(c.type)).map((c) => {
+    const p = c.prints?.find((x: any) => !x.isAltArt && x.imageUrl) ?? c.prints?.find((x: any) => x.imageUrl);
+    const type = c.type.toLowerCase().replace('・', ' ').replace(/^ex /, 'EX ').replace(/^[a-z]/, (l: string) => l.toUpperCase());
+    return { id: c.cardNumber, name: c.name, kind: 'card' as const, detail: `${c.cardNumber} · ${type}`, source: p?.imageUrl ?? null, colors: [/^[A-Z][a-z]+$/.test(c.color ?? '') ? c.color.toLowerCase() : 'colorless'] };
+  });
+}
+
 const BACKS: Record<string, string> = {
   riftbound: 'https://raw.githubusercontent.com/AmphiBlocks/Riftbound-TTS/HEAD/Sleeves/Riftbound_CardBack_Blue.png',
   fab: 'https://images.talishar.net/public/cardimages/english/CardBack.webp',
   mtg: 'https://backs.scryfall.io/large/0/a/0aeebaf5-8c7d-4636-9e82-8c27447861f7.jpg',
   'duel-masters': 'https://upload.wikimedia.org/wikipedia/en/b/b2/Duel_Masters_cardback.jpg',
+  pokemon: 'https://tcg.pokemon.com/assets/img/global/tcg-card-back-2x.jpg',
+  'one-piece': 'https://raw.githubusercontent.com/BAA-Studios/MOOgiwara/HEAD/client/public/cards/optcg_card_back.jpg',
 };
 
 const wiki = (path: string) => `https://static.wikia.nocookie.net/duelmasters/images/${path}/revision/latest/scale-to-width-down/128`;
 const DM_ICONS = { w: wiki('a/a6/Light.png'), u: wiki('9/9d/Water.png'), b: wiki('c/c0/Darkness.png'), r: wiki('3/30/Fire.png'), g: wiki('a/a7/Nature.png'), c: wiki('3/3c/Zero.png') };
 const MTG_ICONS = Object.fromEntries([...'wubrgc'].map((c) => [c, `https://svgs.scryfall.io/card-symbols/${c.toUpperCase()}.svg`]));
+
+const PK_ICONS = Object.fromEntries(Object.entries({ grass: 'grass', fire: 'fire', water: 'water', lightning: 'electric', psychic: 'psychic', fighting: 'fighting', darkness: 'dark', metal: 'steel', dragon: 'dragon', fairy: 'fairy', colorless: 'normal' })
+  .map(([id, file]) => [id, `https://raw.githubusercontent.com/partywhale/pokemon-type-icons/HEAD/icons/${file}.svg`]));
 
 /** Logos for the colour filter. If they fail, the app uses coloured circles. */
 async function icons(game: string, urls: Record<string, string>) {
@@ -182,13 +245,13 @@ async function backs() {
   }));
 }
 
-const jobs = { riftbound, fab, 'duel-masters': duelMasters };
+const jobs = { riftbound, fab, 'duel-masters': duelMasters, pokemon, 'one-piece': onePiece, gundam };
 let failed = false;
 const versionFile = join(out, 'versions.json');
 const versions = readJson<Record<string, string>>(versionFile, {});
 /** `npm run cards -- duel-masters` updates a single game. */
 const only = process.argv.slice(2).filter((a) => a in jobs);
-await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_ICONS), ...Object.entries(jobs).filter(([game]) => !only.length || only.includes(game)).map(async ([game, run]) => {
+await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_ICONS), icons('pokemon', PK_ICONS), ...Object.entries(jobs).filter(([game]) => !only.length || only.includes(game)).map(async ([game, run]) => {
   try {
     const list = await run();
     if (!list.length) throw new Error('empty list');
@@ -198,7 +261,7 @@ await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_IC
     if (partial.has(game)) failed = true;
     else versions[game] = IMPORT_VERSION;
     const n = (k: string) => list.filter((c) => c.kind === k).length;
-    console.log(`${game}: ${list.length} cards, ${n('character')} legend/hero, ${n('battlefield')} battlefield`);
+    console.log(`${game}: ${list.length} cards, ${n('character')} legend/hero/leader, ${n('battlefield')} battlefield`);
   } catch (err) {
     failed = true;
     console.error(`${game} failed, existing data kept:`, (err as Error).message);
@@ -209,10 +272,10 @@ writeAtomic(versionFile, versions);
 
 if (process.argv.includes('--images')) {
   const cards = new Cards(dataDir);
-  const todo: ['riftbound' | 'fab', string, string][] = [];
+  const todo: ['riftbound' | 'fab' | 'one-piece', string, string][] = [];
   const legends: { name: string; image: string; cutout: string }[] = [];
-  for (const game of ['riftbound', 'fab'] as const)
-    for (const kind of ['character', 'battlefield'] as const) for (const c of await cards.search(game, '', kind)) if (!c.id.startsWith('upload-')) todo.push([game, c.id, c.name]);
+  for (const game of ['riftbound', 'fab', 'one-piece'] as const)
+    for (const kind of ['character', 'battlefield'] as const) for (const c of await cards.search(game, '', kind)) if (c.image && !c.id.startsWith('upload-')) todo.push([game, c.id, c.name]);
   const total = todo.length;
   let missing = 0;
   await Promise.all(Array.from({ length: 6 }, async () => {

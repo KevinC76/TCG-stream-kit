@@ -25,7 +25,7 @@ console.log(`
 
   Operator    http://localhost:${port}/control     PIN: ${pin}
   OBS         http://localhost:${port}/overlay
-  Phones      http://${ip}:${port}/score/riftbound  (or /fab, /mtg, /duel-masters)
+  Phones      http://${ip}:${port}/score/riftbound  (or /fab, /mtg, /duel-masters, /pokemon, /one-piece, /gundam)
 
   Press Ctrl+C to stop. The score is saved automatically.
 `);

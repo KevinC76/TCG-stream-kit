@@ -1,12 +1,18 @@
 /** Match state and the rules for changing it. Shared by the server, web and tests. */
 import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
 
+/** hold = holding + or − changes the score by 5. note = explains the number on the overlay. */
 export const GAMES = {
-  riftbound: { label: 'Riftbound', counter: 'Points', battlefield: true, ko: false },
-  fab: { label: 'Flesh and Blood', counter: 'Life', battlefield: false, ko: true },
-  mtg: { label: 'Magic: The Gathering', counter: 'Life', battlefield: false, ko: true },
+  riftbound: { label: 'Riftbound', counter: 'Points', battlefield: true, ko: false, hold: false, note: '' },
+  fab: { label: 'Flesh and Blood', counter: 'Life', battlefield: false, ko: true, hold: true, note: '' },
+  mtg: { label: 'Magic: The Gathering', counter: 'Life', battlefield: false, ko: true, hold: true, note: '' },
   // 0 shields does not mean a loss yet, so the player is not marked as out.
-  'duel-masters': { label: 'Duel Masters', counter: 'Shield', battlefield: false, ko: false },
+  'duel-masters': { label: 'Duel Masters', counter: 'Shield', battlefield: false, ko: false, hold: false, note: '' },
+  // Prizes count down: taking the last one wins the game.
+  pokemon: { label: 'Pokémon', counter: 'Prizes', battlefield: false, ko: false, hold: false, note: 'prizes left' },
+  // As in Duel Masters, 0 is not a loss yet in One Piece and Gundam.
+  'one-piece': { label: 'One Piece', counter: 'Life', battlefield: false, ko: false, hold: false, note: 'life left' },
+  gundam: { label: 'Gundam', counter: 'Shields', battlefield: false, ko: false, hold: false, note: 'shields left' },
 } as const;
 
 export type GameId = keyof typeof GAMES;
@@ -17,7 +23,7 @@ export const MAX_SEATS = 4;
 /** Every Riftbound player brings three battlefields. */
 export const FIELDS = 3;
 export const MAX_LOGOS = 6;
-export interface CardRef { id: string; name: string; image: string | null; cutout?: string | null; credit?: string }
+export interface CardRef { id: string; name: string; image: string | null; cutout?: string | null; credit?: string; /** One Piece Leaders decide the starting life. */ life?: number }
 
 /**
  * A "seat" is a player's chair (0–3). A "side" is whoever owns a score: one player,
@@ -27,7 +33,7 @@ export interface Board {
   format: string;
   players: number;
   scores: number[];
-  /** Starting life/shields; always 0 for Riftbound. */
+  /** Starting life/shields/prizes; always 0 for Riftbound. */
   start: number;
   /** Riftbound points needed to win. */
   target: number;
@@ -95,6 +101,12 @@ function newBoard(f: Format): Board {
     format: f.id, players: f.players, start: f.start, target: f.target ?? 0, winsNeeded: f.wins,
     scores: fill(f.start), characters: fill(null), battlefields: noFields(),
   };
+}
+
+/** Starting score per side: from the Leader in One Piece, otherwise the board's own number. */
+export function starts(game: GameId, board: Board): number[] {
+  const { leaderLife = 0 } = formatOf(game, board.format);
+  return board.characters.map((c) => (game === 'one-piece' && c?.life ? Math.max(1, c.life + leaderLife) : board.start));
 }
 
 export function initialState(): MatchState {
@@ -170,7 +182,7 @@ function cleanCard(v: unknown): CardRef | null {
   const id = text(c.id, 160);
   const name = text(c.name, 160);
   if (!id || !name) return null;
-  return { id, name, image: localUrl(c.image), cutout: localUrl(c.cutout), credit: text(c.credit, 120) ?? undefined };
+  return { id, name, image: localUrl(c.image), cutout: localUrl(c.cutout), credit: text(c.credit, 120) ?? undefined, ...(isInt(c.life) && c.life > 0 && c.life < 20 && { life: c.life }) };
 }
 
 /** Returns a new state, or the same one if the action is invalid or changes nothing. */
@@ -197,7 +209,8 @@ export function reduce(s: MatchState, a: Action): MatchState {
       const next = findFormat(s.game, a.format);
       if (!next || next.id === board.format) return s;
       // Chosen cards are kept; the score and game wins start over.
-      return { ...withBoard({ ...newBoard(next), characters: board.characters, battlefields: board.battlefields }), gameWins: fill(0) };
+      const fresh = { ...newBoard(next), characters: board.characters, battlefields: board.battlefields };
+      return { ...withBoard({ ...fresh, scores: starts(s.game, fresh) }), gameWins: fill(0) };
     }
     case 'setName': {
       const name = text(a.name);
@@ -240,17 +253,22 @@ export function reduce(s: MatchState, a: Action): MatchState {
     }
     case 'setCard':
       if (!isSeat(a.seat) || !['characters', 'battlefields'].includes(a.slot)) return s;
-      if (a.slot === 'characters') return withBoard({ characters: put(board.characters, a.seat, cleanCard(a.card)) });
+      if (a.slot === 'characters') {
+        const next = { ...board, characters: put(board.characters, a.seat, cleanCard(a.card)) };
+        // A new Leader brings their own life, but only while this player has not lost or gained any.
+        const [from, to] = [starts(s.game, board), starts(s.game, next)];
+        return withBoard({ ...next, scores: board.scores.map((n, i) => (i === a.seat && !format.team && n === from[i] ? to[i] : n)) });
+      }
       if (!isInt(a.index) || a.index < 0 || a.index >= FIELDS) return s;
       return withBoard({ battlefields: put(board.battlefields, a.seat, put(board.battlefields[a.seat], a.index, cleanCard(a.card))) });
     case 'winGame':
       if (!isSide(a.side)) return s;
-      return { ...withBoard({ scores: fill(board.start) }), gameWins: put(s.gameWins, a.side, clamp(s.gameWins[a.side] + 1, 0, board.winsNeeded)) };
+      return { ...withBoard({ scores: starts(s.game, board) }), gameWins: put(s.gameWins, a.side, clamp(s.gameWins[a.side] + 1, 0, board.winsNeeded)) };
     case 'winRound':
       if (!isSide(a.side)) return s;
-      return { ...withBoard({ scores: fill(board.start) }), gameWins: fill(0), roundWins: put(s.roundWins, a.side, clamp(s.roundWins[a.side] + 1, 0, 99)) };
+      return { ...withBoard({ scores: starts(s.game, board) }), gameWins: fill(0), roundWins: put(s.roundWins, a.side, clamp(s.roundWins[a.side] + 1, 0, 99)) };
     case 'resetScores':
-      return withBoard({ scores: fill(board.start) });
+      return withBoard({ scores: starts(s.game, board) });
     case 'newMatch':
       return {
         ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: noFields() }),

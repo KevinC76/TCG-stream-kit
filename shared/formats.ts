@@ -8,13 +8,15 @@ export interface Format {
   players: 2 | 3 | 4;
   /** Two teams of two players with a shared score. */
   team?: boolean;
-  /** Starting life or shields. Riftbound uses `target`. */
+  /** Starting life, shields or prizes. Riftbound uses `target`. */
   start: number;
   target?: number;
   /** Games needed to win: 1 = Bo1, 2 = Bo3. */
   wins: number;
   /** The player's main card: legend, hero, commander, partner, or a key card where the format has none. */
   character: string;
+  /** One Piece: added to the Life printed on the Leader. Two-player teams start with 2 less. */
+  leaderLife?: number;
 }
 
 /** Formats without a commander or hero still let the operator show any card beside the player. */
@@ -25,6 +27,9 @@ const rb = (id: string, label: string, players: 2 | 3 | 4, target: number, wins:
 const fab = (id: string, label: string, start: number, players: 2 | 4 = 2): Format => ({ id, label, players, start, wins: 1, character: 'Hero' });
 const mtg = (id: string, label: string, start = 20, wins = 2, players: 2 | 4 = 2, character = KEY_CARD): Format => ({ id, label, players, start, wins, character });
 const dm = (id: string, label: string): Format => ({ id, label, players: 2, start: 5, wins: 1, character: KEY_CARD });
+const pk = (id: string, label: string, wins = 2, start = 6): Format => ({ id, label, players: 2, start, wins, character: KEY_CARD });
+const op = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 5, wins, character: 'Leader' });
+const gcg = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 6, wins, character: KEY_CARD });
 
 export const FORMATS: Record<GameId, Format[]> = {
   riftbound: [
@@ -73,6 +78,32 @@ export const FORMATS: Record<GameId, Format[]> = {
     dm('2-block', '2 Block'),
     dm('hall-zero', 'Hall of Fame Zero'),
     { id: 'duel-party', label: 'Duel Party (Dueparty)', players: 4, start: 6, wins: 1, character: 'Partner' },
+  ],
+  pokemon: [
+    pk('standard', 'Standard'),
+    pk('expanded', 'Expanded'),
+    pk('unlimited', 'Unlimited'),
+    pk('glc', 'Gym Leader Challenge'),
+    // 40-card decks play with 4 Prize cards.
+    pk('prerelease', 'Prerelease / Sealed', 1, 4),
+    pk('draft', 'Booster Draft', 1, 4),
+  ],
+  'one-piece': [
+    op('standard', 'Standard'),
+    op('extra', 'Extra Regulation'),
+    op('top-cut', 'Top Cut (Bo3)', 2),
+    op('sealed', 'Sealed'),
+    op('draft', 'Booster Draft'),
+    { ...op('2-on-2', '2-on-2 Battle'), players: 4, start: 3, leaderLife: -2 },
+  ],
+  gundam: [
+    gcg('standard', 'Standard'),
+    gcg('top-cut', 'Top Cut (Bo3)', 2),
+    gcg('sealed', 'Sealed'),
+    gcg('draft', 'Booster Draft'),
+    // Each player adds 4 cards to the shared shield area.
+    { ...gcg('team-battle', 'Team Battle (2v2)'), players: 4, team: true, start: 8 },
+    { ...gcg('battle-royale', 'Battle Royale'), players: 4 },
   ],
 };
 

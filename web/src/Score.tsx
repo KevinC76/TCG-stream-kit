@@ -33,7 +33,7 @@ export function Score({ game }: { game: GameId }) {
     );
 
   const { board, format, sides, seatsOf } = table(state);
-  const life = GAMES[game].counter === 'Life';
+  const { hold } = GAMES[game];
   const half = (side: number) => {
     const seats = seatsOf(side);
     const name = seats.map((i) => state.names[i] || `Player ${i + 1}`).join(' & ');
@@ -42,9 +42,9 @@ export function Score({ game }: { game: GameId }) {
       <section className="score-half" key={side} aria-label={name}>
         <h2><span>{name}</span><small><Recent key={`${format.id}-${sides}`} value={board.scores[side]} />{seats.map((i) => board.characters[i]?.name).filter(Boolean).join(' & ') || GAMES[game].counter}</small></h2>
         <div className="score-row">
-          <HoldButton sign={-1} hold={life} disabled={!online} onChange={change} label={`Subtract 1, ${name}`}>−</HoldButton>
+          <HoldButton sign={-1} hold={hold} disabled={!online} onChange={change} label={`Subtract 1, ${name}`}>−</HoldButton>
           <output aria-live="polite" style={{ '--digits': String(board.scores[side]).length } as CSSProperties}>{board.scores[side]}</output>
-          <HoldButton sign={1} hold={life} disabled={!online} onChange={change} label={`Add 1, ${name}`}>+</HoldButton>
+          <HoldButton sign={1} hold={hold} disabled={!online} onChange={change} label={`Add 1, ${name}`}>+</HoldButton>
         </div>
       </section>
     );
@@ -53,7 +53,7 @@ export function Score({ game }: { game: GameId }) {
   return (
     <main className={`score n${sides}`} data-game={game}>
       {order.slice(0, Math.ceil(sides / 2)).map(half)}
-      <p className={`score-status ${online ? '' : 'off'}`} role="status">{online ? `${format.label}${life ? ' · hold + or − for 5' : ''}` : 'Connection lost, reconnecting…'}</p>
+      <p className={`score-status ${online ? '' : 'off'}`} role="status">{online ? `${format.label}${hold ? ' · hold + or − for 5' : ''}` : 'Connection lost, reconnecting…'}</p>
       {order.slice(Math.ceil(sides / 2)).map(half)}
       <Credit />
     </main>

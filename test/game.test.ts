@@ -9,7 +9,7 @@ const card = { id: 'x', name: 'Annie', image: '/img/card/riftbound/x' };
 
 test('starting values for each game', () => {
   const { boards } = initialState();
-  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2]]);
+  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2], [6, 2], [5, 2], [6, 2]]);
 });
 
 test('scores for an inactive game are ignored', () => {
@@ -153,8 +153,8 @@ test('damaged scores in an old file fall back to starting values', () => {
   assert.deepEqual(restore({ game: 'fab', boards: { fab: { scores: ['12', -4, 5000] } } }).boards.fab.scores, [40, 0, 999, 40]);
 });
 
-test('every MTG and Duel Masters format has a slot for a main card', () => {
-  for (const game of ['mtg', 'duel-masters'] as const) for (const f of FORMATS[game]) {
+test('every MTG, Duel Masters, Pokémon and Gundam format has a slot for a main card', () => {
+  for (const game of ['mtg', 'duel-masters', 'pokemon', 'gundam'] as const) for (const f of FORMATS[game]) {
     const s = run({ type: 'setGame', game }, { type: 'setFormat', format: f.id }, { type: 'setCard', slot: 'characters', seat: 0, card });
     assert.ok(table(s).character, f.id);
     assert.equal(s.boards[game].characters[0]?.name, card.name);
@@ -164,4 +164,28 @@ test('every MTG and Duel Masters format has a slot for a main card', () => {
 test('Indonesian default labels from older versions become English, custom ones stay', () => {
   const s = restore({ game: 'fab', names: ['Pemain 1', 'Budi', 'Pemain 3', 'Pemain Baru'], roundLabel: 'Ronde 2' });
   assert.deepEqual([s.names, s.roundLabel], [['Player 1', 'Budi', 'Player 3', 'Pemain Baru'], 'Round 2']);
+});
+
+test('One Piece: the Leader decides the starting life, also after a reset', () => {
+  const leader = (life: number) => ({ id: `L${life}`, name: 'Leader', image: null, life });
+  const lives = (s: MatchState) => s.boards['one-piece'].scores.slice(0, s.boards['one-piece'].players);
+  const s = run({ type: 'setGame', game: 'one-piece' }, { type: 'setCard', slot: 'characters', seat: 0, card: leader(4) }, { type: 'setCard', slot: 'characters', seat: 1, card: leader(6) });
+  assert.deepEqual(lives(s), [4, 6]);
+  const hit = reduce(s, { type: 'score', game: 'one-piece', side: 0, delta: -1 });
+  // Correcting the Leader mid-game keeps the damage already taken.
+  assert.deepEqual(lives(reduce(hit, { type: 'setCard', slot: 'characters', seat: 0, card: leader(5) })), [3, 6]);
+  for (const a of [{ type: 'resetScores' }, { type: 'winGame', side: 1 }, { type: 'winRound', side: 1 }] as Action[]) assert.deepEqual(lives(reduce(hit, a)), [4, 6]);
+  assert.deepEqual(lives(reduce(hit, { type: 'setFormat', format: '2-on-2' })), [2, 4, 3, 3]);
+  assert.deepEqual(lives(reduce(hit, { type: 'newMatch' })), [5, 5]);
+  assert.deepEqual(lives(restore(JSON.parse(JSON.stringify(s)))), [4, 6]);
+});
+
+test('Gundam teams share 8 shields, Pokémon limited formats use 4 prizes', () => {
+  const g = run({ type: 'setGame', game: 'gundam' }, { type: 'setFormat', format: 'team-battle' });
+  assert.deepEqual([table(g).sides, g.boards.gundam.scores[0]], [2, 8]);
+  assert.equal(run({ type: 'setGame', game: 'pokemon' }, { type: 'setFormat', format: 'prerelease' }).boards.pokemon.scores[1], 4);
+});
+
+test('saves from before a game was added still open', () => {
+  assert.equal(restore({ game: 'fab', boards: {} }).boards.gundam.scores[0], 6);
 });

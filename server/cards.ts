@@ -6,14 +6,18 @@ import type { CardRef, GameId } from '../shared/game.ts';
 import { moveFile, readJson } from './files.ts';
 
 export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
-export interface CatalogCard { id: string; name: string; kind: CardKind; detail: string; source: string | null; credit?: string; colors?: string[] }
+export interface CatalogCard { id: string; name: string; kind: CardKind; detail: string; source: string | null; credit?: string; colors?: string[]; life?: number }
 
 /** Raise this when the card sources or data shape change. */
 export const IMPORT_VERSION = '4';
+/** Games whose card list is imported. MTG is searched online instead. */
+export const CATALOGS = ['riftbound', 'fab', 'duel-masters', 'pokemon', 'one-piece', 'gundam'] as const;
+/** Many cards share a name here, so the set, number and other names can be searched too. */
+const BY_DETAIL: GameId[] = ['duel-masters', 'pokemon', 'one-piece', 'gundam'];
 export const USER_AGENT = 'tcg-stream-kit/0.1';
 const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json;q=0.9,*/*;q=0.8' };
 /** The server only downloads images from each dataset's official hosts. */
-const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/];
+const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const MAX_IMAGE = 15 * 1024 * 1024;
 
@@ -37,7 +41,7 @@ export class Cards {
     this.dir = dir;
     rmSync(join(dir, 'tmp'), { recursive: true, force: true }); // leftovers of interrupted uploads
     for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'icons', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
-    for (const game of ['riftbound', 'fab', 'duel-masters'] as const) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
+    for (const game of CATALOGS) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
   }
@@ -48,21 +52,21 @@ export class Cards {
     // An upload for a legend replaces the built-in cutout.
     const cut = join('legends', `${key(c.id)}.webp`);
     const cutout = c.kind !== 'character' || game !== 'riftbound' ? null : up ? image : existsSync(join(this.dir, cut)) ? `/img/${cut.replaceAll('\\', '/')}` : null;
-    return { id: c.id, name: c.name, image, cutout, credit: c.credit, detail: c.detail };
+    return { id: c.id, name: c.name, image, cutout, credit: c.credit, detail: c.detail, ...(c.life && { life: c.life }) };
   }
 
   async search(game: GameId, query: string, kind: CardKind | null, colors: string[] = [], gone: () => boolean = () => false) {
     const q = fold(query.trim());
-    // A Duel Party partner can be any creature, and Japanese names are in the detail.
-    const dm = game === 'duel-masters';
-    if (dm) kind = null;
+    // A Duel Party partner can be any creature.
+    if (game === 'duel-masters') kind = null;
+    const detail = BY_DETAIL.includes(game);
     // Store uploads have no colour data, so they only appear without a filter.
     const custom = (colors.length ? [] : this.uploads)
       .filter((u) => u.game === game && u.id.startsWith('upload-') && u.kind !== 'back' && (!kind || u.kind === kind) && fold(u.name).includes(q))
       .map((u) => this.toRef(game, { id: u.id, name: u.name, kind: u.kind, detail: 'Store upload', source: null }));
     if (game === 'mtg') return [...custom, ...(q.length < 2 && !colors.length ? [] : await this.scryfall([query.trim(), kind === 'character' && '(is:commander or t:planeswalker)', colors.length && (colors[0] === 'c' ? 'c:c' : `c>=${colors.join('')}`)].filter(Boolean).join(' '), fold(query.trim()), colors, gone)).map((c) => this.toRef(game, c))];
     const words = q.split(/\s+/).filter(Boolean);
-    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && words.every((w) => fold(dm ? `${c.name} ${c.detail}` : c.name).includes(w)));
+    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && words.every((w) => fold(detail ? `${c.name} ${c.detail}` : c.name).includes(w)));
     hits.sort((a, b) => Number(fold(b.name).startsWith(q)) - Number(fold(a.name).startsWith(q)) || a.name.localeCompare(b.name));
     return [...custom, ...hits.slice(0, kind && kind !== 'card' ? 200 : 60).map((c) => this.toRef(game, c))];
   }
@@ -106,6 +110,11 @@ export class Cards {
     return game === 'mtg' ? this.remote.get(id) : this.catalogs.get(game)?.find((c) => c.id === id);
   }
 
+  /** Sources without a small version share one file, so nothing is downloaded or stored twice. */
+  private fileName(game: GameId, id: string, source: string | null | undefined, small: boolean) {
+    return `${game}-${key(id)}${small && !(source && URL.canParse(source) && smallSource(source) === source) ? '-s' : ''}`;
+  }
+
   private cached(name: string) {
     return Object.values(TYPES).map((ext) => `${name}.${ext}`).find((f) => existsSync(join(this.dir, 'cache', f))) ?? null;
   }
@@ -115,9 +124,9 @@ export class Cards {
    * and a slow CDN would hold up searches too. Images not stored yet redirect to the CDN.
    */
   thumbnail(game: GameId, id: string): { file: string } | { url: string } | null {
-    const file = this.cached(`${game}-${key(id)}-s`);
-    if (file) return { file };
     const source = this.find(game, id)?.source;
+    const file = this.cached(this.fileName(game, id, source, true));
+    if (file) return { file };
     if (!source || !URL.canParse(source)) return null;
     void this.image(game, id, true);
     return { url: smallSource(source) };
@@ -125,10 +134,10 @@ export class Cards {
 
   /** Path of the cached image file; downloaded once, on first request. */
   image(game: GameId, id: string, small = false): Promise<string | null> {
-    const name = `${game}-${key(id)}${small ? '-s' : ''}`;
+    const card = this.find(game, id);
+    const name = this.fileName(game, id, card?.source, small);
     const ready = this.cached(name);
     if (ready) return Promise.resolve(ready);
-    const card = this.find(game, id);
     if (!card?.source) return Promise.resolve(null);
     const running = this.pending.get(name);
     if (running) return running;
@@ -237,7 +246,7 @@ function smallSource(source: string) {
   const url = new URL(source);
   if (url.hostname === 'cmsassets.rgpub.io') { url.searchParams.set('w', '240'); url.searchParams.set('fm', 'webp'); }
   else if (url.hostname === 'static.wikia.nocookie.net') url.pathname += '/revision/latest/scale-to-width-down/240';
-  else url.pathname = url.pathname.replace('/large/', '/small/');
+  else url.pathname = url.pathname.replace('/large/', '/small/').replace(/^(\/pokemon\/.+)\/large$/, '$1/small').replace('_hires.png', '.png');
   return url.href;
 }
 

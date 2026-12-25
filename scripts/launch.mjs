@@ -39,10 +39,10 @@ try { run('npm run --silent build -- --logLevel warn'); } catch {
   if (!existsSync(join('dist', 'index.html'))) stop('The app pages could not be built. Connect the laptop to the internet, then open this file again.');
   console.warn('The latest pages could not be built. Using the previous ones.');
 }
-const { IMPORT_VERSION } = await import('../server/cards.ts');
+const { CATALOGS, IMPORT_VERSION } = await import('../server/cards.ts');
 const { readJson } = await import('../server/files.ts');
 const versions = readJson(join('data', 'cards', 'versions.json'), {});
-const stale = ['riftbound', 'fab', 'duel-masters'].filter((g) => versions[g] !== IMPORT_VERSION);
+const stale = CATALOGS.filter((g) => versions[g] !== IMPORT_VERSION);
 if (stale.length) {
   console.log(`Downloading card data: ${stale.join(', ')} (can take a few minutes)...`);
   try { run(`npm run --silent cards -- --images ${stale.join(' ')}`); } catch { console.warn('Some card data could not be downloaded. Scoring still works; try again later with: npm run cards -- --images'); }

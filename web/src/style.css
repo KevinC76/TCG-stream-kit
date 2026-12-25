@@ -8,6 +8,9 @@
 [data-game='fab'] { --accent: #ef5a4c; --on-accent: #240502; }
 [data-game='mtg'] { --accent: #ee9a3a; --on-accent: #241302; }
 [data-game='duel-masters'] { --accent: #6aa5f8; --on-accent: #04152e; }
+[data-game='pokemon'] { --accent: #f7d038; --on-accent: #1f1802; }
+[data-game='one-piece'] { --accent: #f28ab2; --on-accent: #2a0615; }
+[data-game='gundam'] { --accent: #cfd8e6; --on-accent: #10151d; }
 * { box-sizing: border-box; margin: 0; }
 body { color: var(--paper); background: var(--ink); }
 [data-page='overlay'] body { background: transparent; overflow: hidden; }
@@ -97,7 +100,7 @@ select { -webkit-appearance: none; appearance: none; padding-right: 36px; backgr
 .bar nav { display: flex; }
 .bar nav a { min-width: 44px; min-height: 44px; padding: 0 10px; display: grid; place-items: center; border-radius: 6px; color: var(--paper); font-weight: 600; text-decoration: none; }
 @media (hover: hover) { .bar nav a:hover { background: var(--ink-3); } }
-@media (max-width: 1099px) {
+@media (max-width: 1399px) {
   /* The game tabs scroll away; only the bar sticks. */
   .control header { display: contents; }
   .bar { position: sticky; top: 0; z-index: 2; margin: 0 -16px; padding: 6px 16px; background: var(--ink); border-bottom: 1px solid var(--line); }
@@ -166,6 +169,7 @@ input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14
 .cards.battlefield { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 .cards li { display: grid; align-content: start; justify-items: start; }
 .cards li > button:first-child { width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 14px; font-weight: 600; }
+.cards li small { display: block; color: var(--dim); font-weight: 400; font-size: 12px; }
 .cards img, .cards .noimg { display: grid; place-items: center; width: 100%; aspect-ratio: 5 / 7; object-fit: contain; border-radius: 6px; margin-bottom: 6px; background: var(--ink-3); color: var(--dim); font-weight: 400; text-align: center; }
 .cards.battlefield img, .cards.battlefield .noimg { aspect-ratio: 7 / 5; }
 .cards.character img { aspect-ratio: 1; object-fit: cover; object-position: top; }
@@ -209,6 +213,8 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .flip { transition: transform .24s ease-out; }
 .flip.closing { transform: perspective(1200px) rotateY(90deg); transition-timing-function: ease-in; }
 .ov-back { aspect-ratio: 5 / 7; border-radius: 5%; overflow: hidden; background: var(--ink-3); border: 3px solid var(--accent); }
+.ov-back > b { display: grid; place-items: center; height: 100%; padding: 8%; font: 700 20px/1 var(--cond); text-align: center; }
+.ov-spot .ov-back > b { font-size: 64px; }
 .ov-back img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .ov-main { position: absolute; inset: 0 25% 0 0; }

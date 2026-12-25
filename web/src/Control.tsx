@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FORMATS, KEY_CARD } from '../../shared/formats.ts';
-import { GAMES, GAME_IDS, MAX_LOGOS, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { GAMES, GAME_IDS, MAX_LOGOS, starts, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
 import { ColorFilter } from './ColorFilter.tsx';
 import { Credit } from './Credit.tsx';
 import { fitLogo } from './logo.ts';
@@ -106,6 +106,8 @@ function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind
   const [replace, setReplace] = useState<Found | null>(null);
   const [editing, setEditing] = useState(false);
   const { cards, error, loading } = useCards(game, kind, query, colors.join(','), library);
+  // Reprints and different Leaders can share a name.
+  const names = cards.map((c) => c.name);
   const empty = error || (loading ? 'Searching…' : game === 'mtg' && query.trim().length < 2 && !colors.length ? 'Type at least 2 letters of a card name, or pick a colour.' : 'No matching cards.');
   return (
     <div className="gallery">
@@ -118,6 +120,7 @@ function Gallery({ game, kind, library, onPick, selected }: { game: GameId; kind
               <button onClick={() => onPick(c)} title={c.detail} aria-pressed={c.id === selected}>
                 {c.image ? <img loading="lazy" decoding="async" src={thumb(c.image)} alt="" /> : <span className="noimg">No image yet</span>}
                 <span>{c.name}</span>
+                {names.filter((n) => n === c.name).length > 1 && <small>{c.detail}</small>}
               </button>
               {editing && game !== 'mtg' && <button className="link" onClick={() => setReplace(c)}>Replace image</button>}
             </li>
@@ -138,7 +141,7 @@ function PlayerPanel({ m, s, side, pick }: { m: Match; s: MatchState; side: numb
   const g = GAMES[s.game];
   const { board: b, character, seatsOf } = table(s);
   const score = (delta: number) => m.act({ type: 'score', game: s.game, side, delta });
-  const steps = g.counter === 'Life' ? [-5, -1, 1, 5] : [-1, 1];
+  const steps = g.hold ? [-5, -1, 1, 5] : [-1, 1];
   const slot = (key: Slot, seat: number, label: string, index = 0) => {
     const card = key === 'characters' ? b.characters[seat] : b.battlefields[seat][index];
     return (
@@ -267,7 +270,7 @@ export function Control() {
   };
   const changeFormat = (id: string) => {
     const run = () => m.act({ type: 'setFormat', format: id });
-    if (!played && board.scores.slice(0, sides).every((n) => n === board.start)) return run();
+    if (!played && board.scores.slice(0, sides).every((n, i) => n === starts(s.game, board)[i])) return run();
     setAsk({ title: 'Change format?', text: 'The score goes back to its starting value and game wins go back to 0.', yes: 'Change format', run });
   };
   const newMatch = () => setAsk({
@@ -314,7 +317,7 @@ export function Control() {
             <Field label="Games to win (Bo3 = 2)" number value={board.winsNeeded} onSave={(v) => m.act({ type: 'setNumber', field: 'winsNeeded', value: Number(v) })} />
             {s.game === 'riftbound'
               ? <Field label="Points to win" number value={board.target} onSave={(v) => m.act({ type: 'setNumber', field: 'target', value: Number(v) })} />
-              : <Field label={`Starting ${g.counter.toLowerCase()} (applies on reset)`} number value={board.start} onSave={(v) => m.act({ type: 'setNumber', field: 'start', value: Number(v) })} />}
+              : <Field label={s.game === 'one-piece' ? 'Starting life without a Leader' : `Starting ${g.counter.toLowerCase()} (applies on reset)`} number value={board.start} onSave={(v) => m.act({ type: 'setNumber', field: 'start', value: Number(v) })} />}
             <div className="row">
               <button className="btn" onClick={() => m.act({ type: 'resetScores' })}>Reset {g.counter.toLowerCase()}</button>
               {sides === 2 && <button className="btn" onClick={() => m.act({ type: 'swapSides' })}>Swap sides</button>}
@@ -347,7 +350,7 @@ export function Control() {
       <footer>
         <Credit />
         <p>TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
-        <p>Unofficial fan project. Cards and artwork belong to Riot Games, Legend Story Studios, Wizards of the Coast and Takara Tomy.</p>
+        <p>Unofficial fan project. Cards and artwork belong to Riot Games, Legend Story Studios, Wizards of the Coast, Takara Tomy, Nintendo/Creatures/GAME FREAK, Bandai, Eiichiro Oda/Shueisha/Toei Animation and SOTSU/SUNRISE.</p>
       </footer>
       <Confirm ask={ask} enabled={m.operator} onClose={() => setAsk(null)} />
       <dialog ref={dialog} onClose={() => setPicking(null)} aria-label="Choose a card">

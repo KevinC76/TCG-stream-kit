@@ -1,6 +1,6 @@
 # TCG Stream Kit
 
-A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The Gathering and Duel Masters. One laptop runs the server, phones on the same Wi-Fi change the score, and the OBS overlay updates instantly.
+A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The Gathering, Duel Masters, Pokémon, One Piece and Gundam. One laptop runs the server, phones on the same Wi-Fi change the score, and the OBS overlay updates instantly.
 
 A community project, free and noncommercial. Works on Windows and macOS.
 
@@ -104,10 +104,13 @@ More help and settings: [docs/obs-guide.md](docs/obs-guide.md).
 - **Flesh and Blood:** Classic Constructed, Living Legend, Silver Age, Blitz, Commoner, Sealed, Draft, Ultimate Pit Fight, Round the Table.
 - **Magic:** Standard, Commander/EDH, Booster Draft, Sealed, Pick-Two Draft, Pioneer, Modern, Legacy, Vintage, Pauper, Duel Commander, Commander Limited, Brawl, Oathbreaker, Two-Headed Giant, Planechase, Conspiracy.
 - **Duel Masters:** Original, Advance, 2 Block, Hall of Fame Zero, Duel Party.
+- **Pokémon:** Standard, Expanded, Unlimited, Gym Leader Challenge, Prerelease/Sealed, Booster Draft. The number shows the Prize cards left: 6, or 4 in Prerelease and Draft.
+- **One Piece:** Standard, Extra Regulation, Top Cut, Sealed, Booster Draft, 2-on-2 Battle. Choosing a Leader sets the starting life (2 less in 2-on-2).
+- **Gundam:** Standard, Top Cut, Sealed, Booster Draft, Team Battle, Battle Royale. The number shows the shields left: 6, or 8 per team. The Base is not counted.
 
 The format sets the number of players, starting score and number of games. The operator can still change every number.
 
-Each player can have a main card on the overlay: a legend, hero, commander or partner. Magic and Duel Masters formats without one have a **Key card** slot that accepts any card.
+Each player can have a main card on the overlay: a legend, hero, commander, partner or Leader. Formats without one have a **Key card** slot that accepts any card.
 
 ## Low-end laptops
 
@@ -140,7 +143,7 @@ The card library is not included in this repo; each user downloads it from the o
 From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.18 or newer. `npm run obs` sets up OBS.
 
 - `/control`: operator page (PIN).
-- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`: score on phones, no sign-in.
+- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`: score on phones, no sign-in.
 - `/overlay`: everything for OBS. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
 `npm test` checks the rules and the server. `npm run e2e` tests through Google Chrome. `npm run typecheck` checks types.
@@ -157,7 +160,9 @@ The code is licensed under [MIT](LICENSE). The license does not cover game names
 
 ## Data sources and rights
 
-Riot's official gallery and Riftcodex (Riftbound), the-fab-cube including its branches for new sets (Flesh and Blood), Scryfall (MTG), and the Duel Masters Wiki through dabu/duelmasters-cockatrice (Duel Masters). Card back images: Riftbound-TTS, Talishar, Scryfall and Wikipedia.
+Riot's official gallery and Riftcodex (Riftbound), the-fab-cube including its branches for new sets (Flesh and Blood), Scryfall (MTG), the Duel Masters Wiki through dabu/duelmasters-cockatrice (Duel Masters), PokemonTCG/pokemon-tcg-data (Pokémon), OPTCG API and the official site (One Piece), and deckodex/tcg-data (Gundam). Card back images: Riftbound-TTS, Talishar, Scryfall, Wikipedia, the official Pokémon TCG site and MOOgiwara. Pokémon type logos: partywhale/pokemon-type-icons (MIT).
+
+Official One Piece pictures carry a "SAMPLE" mark. There is no Gundam card back yet, so the overlay shows the game's name; upload one with **Replace the Gundam card back** on the operator page.
 
 TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 

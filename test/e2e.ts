@@ -17,6 +17,9 @@ else {
     riftbound: { character: ['Miss Fortune - Bounty Hunter', 'Nasus - Curator of the Sands'], battlefield: ['Altar of Blood', "Aspirant's Climb"], card: ['Abandon', 'Bewitching Spirit'] },
     fab: { character: ['Bravo', 'Arakni'] },
     mtg: { card: ['Sol Ring'] },
+    pokemon: { card: ['Pikachu'] },
+    'one-piece': { character: ['Roronoa Zoro'] },
+    gundam: { card: ['Gundam'] },
   };
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   mkdirSync(join(data, 'uploads'));
@@ -184,6 +187,19 @@ try {
   await shotOverlay('fab.png');
   await phoneA.screenshot({ path: join(shots, 'phone-fab.png') });
   step('FAB starts at 40');
+
+  for (const [label, game, start, name] of [['Pokémon', 'pokemon', 6, 'Pikachu'], ['One Piece', 'one-piece', 5, 'Roronoa Zoro'], ['Gundam', 'gundam', 6, 'Gundam']] as const) {
+    await op.locator('.tabs').getByRole('button', { name: label }).click();
+    await op.locator(`.control[data-game=${game}]`).waitFor();
+    await ovScore(0, start);
+    await pick(0, 0, name);
+    await overlay.locator('.side-0 .ov-portrait .ov-crop img').waitFor({ timeout: 15_000 });
+    await phoneB.goto(`${base}/score/${game}`);
+    await phoneB.getByRole('button', { name: /^Subtract 1/ }).first().tap();
+    await ovScore(0, start - 1);
+    await shotOverlay(`${game}.png`);
+  }
+  step('Pokémon, One Piece and Gundam: starting score, main card and phone');
 
   await op.getByRole('button', { name: 'Duel Masters' }).click();
   await ovScore(0, 5);
