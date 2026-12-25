@@ -4,6 +4,10 @@ A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The 
 
 A community project, free and noncommercial. Works on Windows and macOS.
 
+![The stream screen: table camera at the top left, player names and scores below it, the played card and store logos on the right](docs/images/overlay-match.jpg)
+
+*What viewers see. The green area is where your table camera goes.*
+
 ## Step by step: from download to OBS
 
 You do not need to know programming. Follow the parts in order. Parts 1 to 3 are only needed once.
@@ -24,6 +28,10 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 5. A text window shows a **PIN**, and the operator page opens in your browser. Type the PIN there.
 
 **Do not close the text window.** Closing it turns the scoreboard off.
+
+![The operator page with player names, points, cards, format and logos](docs/images/operator.jpg)
+
+*The operator page. Here you choose the game, names, cards and logos.*
 
 > **Is your computer blocking the file?**
 > - Windows: click **More info**, then **Run anyway**. If Windows asks about network access for Node.js, click **Allow**.
@@ -52,11 +60,19 @@ OBS now has these scenes, in the **Scenes** box at the bottom left:
 
 Click a scene to show it.
 
+![The stream screen for four players, with the camera between the top and bottom player bars](docs/images/overlay-commander.jpg)
+
+*TCG Match (3-4 players), here with Commander.*
+
 ### Part 4. Connect the players' phones
 
 1. Connect the phones to the **same Wi-Fi** as the computer.
 2. On the operator page, find **Addresses** and type the address for your game into the phone's browser. It looks like `http://192.168.1.10:3000/score/fab`.
 3. Tap **+** on the phone. The number in OBS changes right away.
+
+![The score page on three phones: Riftbound, Flesh and Blood, and four-player Commander](docs/images/phones.jpg)
+
+*The score page on a phone. Players do not need to sign in.*
 
 ### Part 5. Go live
 
@@ -109,7 +125,7 @@ uv run --python 3.12 --with "rembg[cpu]" scripts/cutout-legends.py
 
 This needs [uv](https://docs.astral.sh/uv/), about 10 minutes and a reasonably powerful computer. For the store laptop, run it on another computer and copy the `data/legends` folder. Without this step the overlay shows the normal legend card. Replace any untidy result with **Replace image** on the operator page.
 
-Card images are not included in this repo; each user downloads them from the original sources.
+The card library is not included in this repo; each user downloads it from the original sources. The screenshots in this README show a few cards as examples, and those belong to their owners.
 
 ## Good to know
 
