@@ -23,6 +23,7 @@ async function fakeObs(t: TestContext, kinds: string[]) {
     GetSceneItemList: (d) => ({ sceneItems: scenes.get(d.sceneName) }),
     CreateScene: (d) => { scenes.set(d.sceneName, []); },
     CreateInput: (d) => { inputs.set(d.inputName, { kind: d.inputKind, settings: d.inputSettings }); return add(d.sceneName, d.inputName); },
+    GetSceneItemId: (d) => ({ sceneItemId: scenes.get(d.sceneName)!.find((i) => i.sourceName === d.sourceName).sceneItemId }),
     CreateSceneItem: (d) => add(d.sceneName, d.sourceName),
     SetSceneItemIndex: (d) => { const l = scenes.get(d.sceneName)!; const [item] = l.splice(l.findIndex((i) => i.sceneItemId === d.sceneItemId), 1); l.splice(d.sceneItemIndex, 0, item); },
     SetSceneItemTransform: (d) => { moves.push(d.sceneName); },
@@ -63,7 +64,7 @@ for (const [name, kinds] of [['macOS', MAC], ['Windows', WINDOWS]] as const) tes
     assert.equal(first.byHand, false);
   }
   assert.deepEqual([...obs.scenes.keys()], ['Scene', ...Object.values(SCENES)]);
-  assert.deepEqual(obs.scenes.get(SCENES.match)!.map((i) => i.sourceName), [SOURCES.camera, SOURCES.overlay]);
+  assert.deepEqual(obs.scenes.get(SCENES.match)!.map((i) => i.sourceName), [SOURCES.backdrop, SOURCES.camera, SOURCES.overlay]);
   assert.equal(obs.inputs.get(SOURCES.overlay)!.settings.url, overlayUrl);
   assert.deepEqual([first.cameras, first.chosen], [['Logitech C920', 'FaceTime'], null]);
   const moves = obs.moves.length;

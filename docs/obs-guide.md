@@ -10,7 +10,7 @@ On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).comma
 
 1. In OBS, open **Tools** > **WebSocket Server Settings**, check **Enable WebSocket server**, then click **OK**. This is needed once. Keep the password on.
 2. In a terminal in the project folder, run `npm run obs`. It adds these scenes and lists the cameras:
-   - **TCG Match**: the table camera with the overlay on top.
+   - **TCG Match**: a dark background, the table camera at the top left as wide as the player bars, and the overlay on top. The right column shows the card and logos.
    - **TCG Starting Soon** and **TCG Break**: a plain screen with text you can edit in OBS.
    On macOS it asks you to add one Browser source by hand first, because OBS for Mac crashes when a script adds the first one. Follow the steps it prints, then run it again.
 3. Choose the table camera with part of its name, for example `npm run obs -- --camera "Logitech"`. If the system asks, allow OBS to use the camera.
@@ -59,7 +59,7 @@ Use two Browser sources instead of `/overlay`:
 
 ## During a match
 
-- The player bars use 3/4 of the screen width. The right quarter is transparent, for the card with the logos below it, so frame the table camera in the left 3/4 (1440 of 1920 pixels).
+- The player bars use 3/4 of the screen width. The right quarter is for the card with the logos below it. If you set up OBS by hand, put a dark colour source at the back and make the table camera 1440 x 810 at the top left.
 - Upload up to 6 logos at once in the Match section. Empty edges are trimmed and the size is adjusted automatically.
 - When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana or civilization. Two colours mean cards that have both. Filters work without typing a name.
 - `/control` can be open on several laptops at once. Changes and uploads from one appear on the others right away.

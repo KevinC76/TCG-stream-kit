@@ -74,6 +74,10 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   const inputs = new Set(existing.map((i) => i.inputName));
   const added: string[] = [];
   const full = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: width, boundsHeight: height };
+  // As wide as the player bars. The bars and battlefields sit in the dark space below, so nothing hides the table.
+  const table = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_OUTER', boundsAlignment: 0, boundsWidth: width * 0.75, boundsHeight: height * 0.75, cropToBounds: true };
+  // OBS colours are ABGR: this is #14171c, the overlay's own dark tone.
+  const dark = { color: 0xff1c1714, width, height };
   const centre = { positionX: width / 2, positionY: height / 2, alignment: 0 };
 
   const scene = async (sceneName: string) => {
@@ -84,13 +88,14 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   /** Position is only set when an item is added, so anything moved by hand stays where it is. */
   const place = async (sceneName: string, inputName: string, inputKind: string, inputSettings: Data, sceneItemTransform: Data) => {
     const items = (await call('GetSceneItemList', { sceneName })).sceneItems as Data[];
-    if (items.some((i) => i.sourceName === inputName)) return;
+    if (items.some((i) => i.sourceName === inputName)) return null;
     const { sceneItemId } = inputs.has(inputName)
       ? await call('CreateSceneItem', { sceneName, sourceName: inputName })
       : await call('CreateInput', { sceneName, inputName, inputKind, inputSettings });
     inputs.add(inputName);
     await call('SetSceneItemTransform', { sceneName, sceneItemId, sceneItemTransform });
     added.push(`${sceneName} > ${inputName}`);
+    return sceneItemId as number;
   };
 
   const browser = { url: options.overlayUrl, width: 1920, height: 1080, fps_custom: true, fps: 30, shutdown: false, restart_when_active: false };
@@ -100,7 +105,14 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
 
   await scene(SCENES.match);
   // Later items sit on top, so the overlay goes last.
-  await place(SCENES.match, SOURCES.camera, camera, {}, full);
+  const backdrop = await place(SCENES.match, SOURCES.backdrop, kind(/^color_source/), dark, full);
+  await place(SCENES.match, SOURCES.camera, camera, {}, table);
+  if (backdrop !== null) {
+    // Scenes made before the backdrop existed had a full-screen camera: put the backdrop behind it and resize.
+    await call('SetSceneItemIndex', { sceneName: SCENES.match, sceneItemId: backdrop, sceneItemIndex: 0 });
+    const { sceneItemId } = await call('GetSceneItemId', { sceneName: SCENES.match, sourceName: SOURCES.camera });
+    await call('SetSceneItemTransform', { sceneName: SCENES.match, sceneItemId, sceneItemTransform: table });
+  }
   // On macOS, OBS starts its browser engine on whichever thread asks first. Over WebSocket that is the
   // wrong one: pages stay blank and OBS crashes. So the first Browser source has to be added by hand.
   const byHand = camera.startsWith('macos') || camera.startsWith('av_capture') ? !existing.some((i) => String(i.inputKind).startsWith('browser_source')) : false;
@@ -118,8 +130,7 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   }
   for (const [name, source, line] of [[SCENES.soon, SOURCES.soon, 'Starting soon'], [SCENES.pause, SOURCES.pause, 'Be right back']]) {
     await scene(name);
-    // OBS colours are ABGR: this is #14171c, the overlay's own dark tone.
-    await place(name, SOURCES.backdrop, kind(/^color_source/), { color: 0xff1c1714, width, height }, full);
+    await place(name, SOURCES.backdrop, kind(/^color_source/), dark, full);
     await place(name, source, text, words(line), centre);
   }
 
