@@ -112,7 +112,10 @@ The video stays linked to that hero, so you only do this once. Use MP4 or WebM, 
 | The camera is black or missing | Close other programs that use the camera, then double-click **Connect OBS** again and choose the camera. |
 | The phone cannot open the address | Check that the phone is on the same Wi-Fi, and not on a guest Wi-Fi. |
 
-More help and settings: [docs/obs-guide.md](docs/obs-guide.md).
+**More help**
+
+- [Every page, explained](docs/pages.md): what each page and button does.
+- [OBS guide](docs/obs-guide.md): OBS settings and troubleshooting.
 
 ## Formats
 
@@ -167,6 +170,8 @@ The card library is not included in this repo; each user downloads it from the o
 - Scoring works without internet. Card images that were never opened and new MTG searches need internet.
 
 ## Development
+
+What each address shows is in [docs/pages.md](docs/pages.md).
 
 From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.18 or newer. `npm run obs` sets up OBS.
 

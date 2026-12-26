@@ -1,0 +1,174 @@
+# Every page, explained
+
+The scoreboard is a small website that runs on your computer. Open **Start** first (see the [README](../README.md)), then use these pages.
+
+| Page | Address | Who uses it | Sign-in |
+| --- | --- | --- | --- |
+| [Home](#home) | `/` | Anyone looking for the right page | No |
+| [Operator](#operator) | `/control` | The person running the table | PIN |
+| [Score](#score) | `/score/fab` and one per game | Players, on their phones | No |
+| [Overlay](#overlay) | `/overlay` | OBS | No |
+| [Overlay parts](#overlay-parts) | `/overlay/scoreboard`, `/overlay/spotlight` | OBS, for a layout of your own | No |
+| [Waiting screen](#waiting-screen) | `/waiting` | OBS, or a preview | No |
+
+**What to type before the address**
+
+- On the computer that runs the scoreboard: `http://localhost:3000`, for example `http://localhost:3000/control`.
+- On a phone or another computer on the same Wi-Fi: that computer's own address, for example `http://192.168.1.10:3000/score/fab`. The operator page lists it under **Addresses**.
+
+All pages stay in step. A change on one appears on the others right away, and a page that loses its connection reconnects by itself.
+
+## Home
+
+`http://localhost:3000/`
+
+![The home page with one button per game](images/home.jpg)
+
+A list of all games. Each button opens that game's score page. The links below go to the operator page, the overlay and the waiting screen.
+
+## Operator
+
+`http://localhost:3000/control`
+
+![The operator page: two player panels and the match settings](images/operator.jpg)
+
+Everything on the stream is controlled here. Type the PIN shown in the **Start** window. After 8 wrong tries, sign-in is locked for 1 minute. You can open this page on several computers or phones at once.
+
+### Top bar
+
+- **Game names:** switch the table to another game. Game wins go back to 0.
+- **P1, P2, Match, Waiting, Cards:** jump to that part of the page.
+- **Undo:** takes back the last operator action. Taps from the players' phones are kept.
+- **Connected:** shows whether this page is in touch with the scoreboard.
+
+### Player panels
+
+There is one panel per player, or per team.
+
+| Control | What it does |
+| --- | --- |
+| **Player name** | The name on the stream. Press Enter to save. |
+| Large number with − and + | The score: points, life, shields or prizes, depending on the game. You can also type it. Flesh and Blood and Magic have −5 and +5 too. |
+| **Game wins** | Games won in this match. |
+| **Round wins** | Rounds won in the tournament. |
+| **Win game** | Adds a game win and resets the score. |
+| **Win round** | Adds a round win, clears game wins and resets the score. |
+| Legend, Hero, Commander, Leader or Key card | The player's main card. **Choose** or **Change** opens the card list. **Hide** turns it face down. |
+| **Battlefield 1 to 3** | Riftbound only. |
+
+### Match
+
+| Setting | What it does |
+| --- | --- |
+| **Format** | Sets the number of players, starting score and games to win. Changing it resets the score and game wins. |
+| **Players** | 2 to 4. Team formats have a fixed number. |
+| **Event name**, **Round label** | Text on the stream. |
+| **Games to win** | Best of 3 is 2. |
+| **Points to win** or starting score | Riftbound has points to win; the other games have a starting score, used at the next reset. |
+| **Reset** | Puts the score back to its starting value. |
+| **Swap sides** | Moves the players, with their score and cards, to the other side. Only with two sides. |
+| **New match** | Clears names, score, cards, game wins and round wins. The format, event and logos stay. |
+| **Store and sponsor logos** | Up to 6 pictures (PNG, JPG or WebP). Sizes adjust by themselves. |
+| **Replace the card back** | Uses your own picture for face-down cards in this game. |
+
+### Waiting screen controls
+
+![The waiting screen controls: headline, presets and one video per hero](images/operator-waiting.jpg)
+
+- **Show waiting screen** covers the match on the stream. **Back to the match** removes it. You do not have to touch OBS.
+- **Headline:** pick one of the four buttons or type your own.
+- **Add video:** plays a video of the hero instead of the moving card. This is optional.
+- **Hero position in the video:** appears once there is a video. Move it until the hero is in the middle.
+- **Remove video** goes back to the moving card. The file stays in your folder.
+- **Preview** opens the waiting screen in a new tab.
+
+![Choosing a video: upload one, or pick a file from the video folder](images/video-picker.jpg)
+
+The app includes no hero videos. **Upload a video** takes a file from the computer you are using. **From your video folder** lists the files in `data/videos` on the computer that runs the scoreboard, and you can copy files there yourself. Use MP4 (H.264) or WebM, up to 200 MB. A video stays linked to its card, so you choose it once.
+
+### Card spotlight
+
+![The card spotlight: search, colour filters and the card list](images/operator-cards.jpg)
+
+Shows the card that is being played, large, on the right of the stream.
+
+1. Type part of the card's name, or click the colour buttons. Two colours find cards that have both.
+2. Click a card. It appears on the stream right away.
+3. Click **Turn face down** when it is no longer needed, or simply click the next card.
+
+For Duel Masters, Pokémon, One Piece and Gundam you can also search by set or number, for example `pikachu 151` or `OP01-001`. Magic cards are searched online, so that needs internet.
+
+**Upload your own image** adds a card that is missing. **Replace image**, under a card, changes its picture (not for Magic).
+
+### Addresses
+
+The addresses to type on the players' phones and in OBS.
+
+## Score
+
+| Game | Address |
+| --- | --- |
+| Riftbound | `/score/riftbound` |
+| Flesh and Blood | `/score/fab` |
+| Magic: The Gathering | `/score/mtg` |
+| Duel Masters | `/score/duel-masters` |
+| Pokémon | `/score/pokemon` |
+| One Piece | `/score/one-piece` |
+| Gundam | `/score/gundam` |
+
+![The score page on three phones](images/phones.jpg)
+
+Made for phones, upright or sideways. Players do not sign in.
+
+- Tap **+** or **−** to change the score by 1.
+- In Flesh and Blood and Magic, hold the button to change it by 5.
+- Every player is on the same page, so one phone on the table is enough. Each player can also use their own.
+- If the table is playing another game, the page says so and gives a button to the right one.
+- If the connection is lost, the buttons lock until it is back. Nothing is sent late.
+
+Players can only change the score. Everything else needs the operator PIN.
+
+## Overlay
+
+`http://localhost:3000/overlay`
+
+![The overlay during a match](images/overlay-match.jpg)
+
+The picture for OBS. **Connect OBS** adds it for you, so you normally never open it yourself. The background is transparent and the table camera shows through.
+
+- **Bottom left, 3/4 of the width:** names, main cards, scores, game wins, round wins, event and round.
+- **Right:** the spotlight card, with your logos below it.
+- **3 or 4 players:** bars at the top and bottom, with the camera between them.
+- **Waiting screen on:** it covers everything.
+
+There are no buttons here. Use the operator page.
+
+### Overlay parts
+
+For people who build their own OBS layout, with one Browser source each:
+
+- `/overlay/scoreboard`: the player bars and logos, without the card.
+- `/overlay/spotlight`: only the card.
+
+The **Show waiting screen** button does not cover these two. Use `/waiting` in a separate OBS scene instead.
+
+## Waiting screen
+
+`http://localhost:3000/waiting`
+
+![The waiting screen with two heroes](images/waiting.jpg)
+
+Always shows the waiting screen, whether or not it is on in the overlay. Use it as a preview, or in the OBS scene **TCG Waiting Screen**.
+
+It shows the event, headline, round and format at the top; each player's hero, name, round wins and game wins below; and your logos at the bottom. All of it comes from the operator page. With 3 or 4 players the screen is split into columns.
+
+## Which page do I need?
+
+| I want to… | Go to |
+| --- | --- |
+| Change a name, format or round | Operator > player panel or **Match** |
+| Change the score from the table | Score, on a phone |
+| Show a card on the stream | Operator > **Cards** |
+| Take a break | Operator > **Waiting** > **Show waiting screen** |
+| Fix a mistake | Operator > **Undo**, or type the right number |
+| Set up OBS | [OBS guide](obs-guide.md) |
