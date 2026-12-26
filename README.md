@@ -53,10 +53,9 @@ OBS now has these scenes, in the **Scenes** box at the bottom left:
 
 | Scene | When to use it |
 | --- | --- |
-| **TCG Starting Soon** | Before the match |
+| **TCG Waiting Screen** | Before and between matches |
 | **TCG Match** | Two players, or two teams |
 | **TCG Match (3-4 players)** | Commander and other games with 3 or 4 separate players |
-| **TCG Break** | Between matches |
 
 Click a scene to show it.
 
@@ -78,8 +77,23 @@ Click a scene to show it.
 
 1. In OBS, open **Settings** > **Stream** and sign in to YouTube, Twitch or another service. This is needed once.
 2. Check that the microphone bar moves in the **Audio Mixer** box.
-3. Click **TCG Starting Soon**, then **Start Streaming**.
-4. When the match begins, click **TCG Match**.
+3. Click **TCG Match**. On the operator page, find **Waiting screen** and click **Show waiting screen**.
+4. In OBS, click **Start Streaming**.
+5. When the match begins, click **Back to the match** on the operator page. OBS stays on the same scene, so the person at OBS only has to look after the camera.
+
+### The waiting screen
+
+![The waiting screen: both heroes with player names, round and round wins](docs/images/waiting.jpg)
+
+It shows each player's hero, name, game wins and round wins, plus the event, round and your logos. The operator page controls all of it. Pick a headline such as **Starting soon** or **Be right back**, or type your own.
+
+Card art moves by itself, for every game. To use a real video of a hero instead:
+
+1. Download the video in your browser, for example from the game's official site. MP4 or WebM, up to 200 MB. It plays without sound.
+2. On the operator page, choose the hero for a player.
+3. Under **Waiting screen**, click **Add video**.
+
+The video is saved with that hero, so you only do this once per hero. Check the game publisher's rules before you use their videos on a stream.
 
 ### Every time you stream
 
@@ -156,7 +170,8 @@ From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, th
 
 - `/control`: operator page (PIN).
 - `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`: score on phones, no sign-in.
-- `/overlay`: everything for OBS. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
+- `/waiting`: the waiting screen on its own, for a separate OBS scene.
+- `/overlay`: everything for OBS, including the waiting screen when it is on. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
 `npm test` checks the rules and the server. `npm run e2e` tests through Google Chrome. `npm run typecheck` checks types.
 

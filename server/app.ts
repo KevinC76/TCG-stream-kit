@@ -3,14 +3,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { timingSafeEqual, createHash } from 'node:crypto';
-import Fastify, { type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
 import multipart from '@fastify/multipart';
 import type { WebSocket } from 'ws';
 import { MAX_LOGOS, isGame, type ClientMessage, type ServerMessage } from '../shared/game.ts';
 import { Store } from './store.ts';
-import { Cards, type CardKind } from './cards.ts';
+import { Cards, MAX_VIDEO_MB, type CardKind } from './cards.ts';
 
 const HEARTBEAT_MS = 4000;
 const MAX_FAILS = 8;
@@ -55,7 +55,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
-  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build });
+  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
   const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
   store.onChange(broadcast);
 
@@ -143,6 +143,28 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     } catch (err) {
       return reply.code(400).send({ error: (err as Error).message });
     }
+  });
+
+  type MotionRoute = { Params: { game: string; id: string } };
+  const motionPin = async (req: FastifyRequest, reply: FastifyReply) => {
+    const check = checkPin(req.ip, req.headers['x-pin']);
+    if (check !== 'ok') return reply.code(check === 'wrong' ? 401 : 429).send({ error: 'Invalid operator PIN.' });
+  };
+  app.post<MotionRoute>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
+    const { game, id } = req.params;
+    if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
+    const file = await req.file({ limits: { fileSize: MAX_VIDEO_MB * 1024 * 1024 } });
+    if (!file) return reply.code(400).send({ error: 'No file selected.' });
+    try { await cards.addMotion(game, id, file.file); } catch (err) { return reply.code(400).send({ error: (err as Error).message }); }
+    broadcast();
+    return { ok: true };
+  });
+  app.delete<MotionRoute>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
+    const { game, id } = req.params;
+    if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
+    await cards.removeMotion(game, id);
+    broadcast();
+    return { ok: true };
   });
 
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'uploads'), prefix: '/img/uploads/', allowedPath: (p) => !p.endsWith('.json') });

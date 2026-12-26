@@ -280,6 +280,34 @@ try {
   }
   step('score page fits small and large phones, portrait and landscape');
 
+  const wait = op.locator('#waiting');
+  const hero = wait.locator('.slot').first();
+  const waitingPage = await open('/waiting', 1920, 1080);
+  if (await hero.getByRole('button', { name: 'Choose' }).count()) await hero.getByRole('button', { name: 'Choose' }).click();
+  else await panel(0).getByRole('button', { name: 'Change' }).first().click();
+  const dialog = op.locator('dialog[open]');
+  await dialog.getByText('Upload your own image').click();
+  await dialog.getByLabel('New card name').fill('Test Hero');
+  await dialog.getByLabel('Image file').setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: png2 });
+  await dialog.getByRole('button', { name: 'Upload image' }).click();
+  await waitingPage.locator('.wt-card img').first().waitFor();
+  await wait.getByRole('button', { name: 'Be right back' }).click();
+  await wait.getByRole('button', { name: 'Show waiting screen' }).click();
+  await overlay.locator('.wt h1', { hasText: 'Be right back' }).waitFor();
+  await hero.getByLabel('Video for Test Hero').setInputFiles({ name: 'fake.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
+  await hero.getByRole('alert').waitFor();
+  await hero.getByLabel('Video for Test Hero').setInputFiles(join(root, 'test', 'loop.webm'));
+  await hero.getByText('Your video').waitFor();
+  for (const p of [overlay, waitingPage]) await p.waitForFunction(() => { const v = document.querySelector<HTMLVideoElement>('.wt-video'); return v && !v.paused && v.currentTime > 0; });
+  await shotOverlay('waiting.png');
+  await hero.getByRole('button', { name: 'Remove video' }).click();
+  await overlay.locator('.wt-video').waitFor({ state: 'detached' });
+  await wait.getByRole('button', { name: 'Back to the match' }).click();
+  await overlay.locator('.wt').waitFor({ state: 'detached' });
+  await waitingPage.locator('.wt').waitFor();
+  await waitingPage.close();
+  step('waiting screen: headline, hero video on and off, and back to the match');
+
   const op2 = await open('/control', 1366, 768);
   await op2.getByLabel('PIN').fill('424242');
   await op2.getByRole('button', { name: 'Sign in' }).click();

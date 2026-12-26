@@ -12,7 +12,7 @@ On the store laptop, double-click **Start (Windows).bat** or **Start (Mac).comma
 2. Double-click **Connect OBS (Windows).bat** or **Connect OBS (Mac).command**. It adds these scenes:
    - **TCG Match**: a dark background, the table camera at the top left as wide as the player bars, and the overlay on top. The right column shows the card and logos.
    - **TCG Match (3-4 players)**: the same, with the camera between the top and bottom player bars. Use it for Commander, Ultimate Pit Fight, Duel Party, Skirmish, War, One Piece 2-on-2 and Gundam Battle Royale. The camera picture is cropped at the top and bottom to fit. Team formats with two bars (2v2, Two-Headed Giant, Gundam Team Battle) use **TCG Match**.
-   - **TCG Starting Soon** and **TCG Break**: a plain screen with text you can edit in OBS.
+   - **TCG Waiting Screen**: the waiting screen on its own. You do not have to switch to it: **Show waiting screen** on the operator page covers **TCG Match** with the same screen. Older versions made **TCG Starting Soon** and **TCG Break** instead; you can delete those.
    On macOS it asks you to add one Browser source by hand first, because OBS for Mac crashes when a script adds the first one. Follow the steps in the window, then press Enter.
 3. Type the number of the table camera, then press Enter. If the system asks, allow OBS to use the camera.
 
@@ -46,6 +46,8 @@ Use two Browser sources instead of `/overlay`:
 - `http://localhost:3000/overlay/scoreboard`
 - `http://localhost:3000/overlay/spotlight` (card in the centre, free to move and resize)
 
+The **Show waiting screen** button does not cover these two. Make a scene with `http://localhost:3000/waiting` and switch to it in OBS.
+
 ## 3. Connect the phones
 
 1. Connect the phone to the same Wi-Fi as the laptop.
@@ -65,6 +67,7 @@ Use two Browser sources instead of `/overlay`:
 - The player bars use 3/4 of the screen width. The right quarter is for the card with the logos below it. If you set up OBS by hand, put a dark colour source at the back and make the table camera 1440 x 810 at the top left.
 - Upload up to 6 logos at once in the Match section. Empty edges are trimmed and the size is adjusted automatically.
 - When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana, civilization, energy type or card colour. For Duel Masters, Pokémon, One Piece and Gundam you can also search by set or card number, for example `pikachu 151` or `OP01-001`. Two colours mean cards that have both. Filters work without typing a name.
+- **Waiting screen** on the operator page covers the match with the players' heroes, names, round and round wins. Pick a headline, and add a video per hero if you have one. A hero without a video shows its card in motion.
 - `/control` can be open on several laptops at once. Changes and uploads from one appear on the others right away.
 - Choose the **Format** in the Match section. Changing it resets the score and game wins.
 - To change a player's legend, hero, commander, partner, Leader or key card, click **Choose** or **Change** in that player's panel.
@@ -77,6 +80,8 @@ Use two Browser sources instead of `/overlay`:
 - Wrong tap on a phone: the player taps the opposite button, or the operator types the correct score in `/control`.
 
 ## Troubleshooting
+
+**A hero video does not play.** The screen falls back to the moving card. Use an MP4 with H.264 video, or WebM. Videos recorded on an iPhone are often HEVC, which OBS cannot play.
 
 **The overlay is empty in OBS.** OBS was probably opened before the server started. Right-click `Overlay` > **Properties** > **Refresh cache of current page**.
 

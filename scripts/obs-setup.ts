@@ -12,8 +12,8 @@ import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { readJson } from '../server/files.ts';
 
-export const SCENES = { match: 'TCG Match', multi: 'TCG Match (3-4 players)', soon: 'TCG Starting Soon', pause: 'TCG Break' };
-export const SOURCES = { overlay: 'TCG Overlay', camera: 'TCG Table Camera', backdrop: 'TCG Backdrop', soon: 'TCG Starting Text', pause: 'TCG Break Text' };
+export const SCENES = { match: 'TCG Match', multi: 'TCG Match (3-4 players)', waiting: 'TCG Waiting Screen' };
+export const SOURCES = { overlay: 'TCG Overlay', camera: 'TCG Table Camera', backdrop: 'TCG Backdrop', waiting: 'TCG Waiting Page' };
 
 type Data = Record<string, any>;
 type Call = (requestType: string, requestData?: Data) => Promise<Data>;
@@ -82,7 +82,6 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   const between = { ...table, positionY: height * (237 / 1080), boundsHeight: height * (594 / 1080) };
   // OBS colours are ABGR: this is #14171c, the overlay's own dark tone.
   const dark = { color: 0xff1c1714, width, height };
-  const centre = { positionX: width / 2, positionY: height / 2, alignment: 0 };
 
   const scene = async (sceneName: string) => {
     if (scenes.has(sceneName)) return;
@@ -103,9 +102,7 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   };
 
   const browser = { url: options.overlayUrl, width: 1920, height: 1080, fps_custom: true, fps: 30, shutdown: false, restart_when_active: false };
-  const text = kind(/^text_gdiplus/, /^text_ft2_source/);
   const camera = kind(/^macos-avcapture$/, /^av_capture_input/, /^dshow_input/, /^v4l2_input/);
-  const words = (value: string) => ({ text: value, font: { face: text.startsWith('text_gdiplus') ? 'Arial' : 'Helvetica Neue', style: 'Bold', size: Math.round(height / 9), flags: 1 } });
 
   await scene(SCENES.match);
   // Later items sit on top, so the overlay goes last.
@@ -136,10 +133,14 @@ export async function setup(call: Call, options: { overlayUrl: string; camera?: 
   await place(SCENES.multi, SOURCES.backdrop, kind(/^color_source/), dark, full);
   await place(SCENES.multi, SOURCES.camera, camera, {}, between);
   if (!byHand) await place(SCENES.multi, SOURCES.overlay, kind(/^browser_source/), browser, full);
-  for (const [name, source, line] of [[SCENES.soon, SOURCES.soon, 'Starting soon'], [SCENES.pause, SOURCES.pause, 'Be right back']]) {
-    await scene(name);
-    await place(name, SOURCES.backdrop, kind(/^color_source/), dark, full);
-    await place(name, source, text, words(line), centre);
+  await scene(SCENES.waiting);
+  await place(SCENES.waiting, SOURCES.backdrop, kind(/^color_source/), dark, full);
+  if (!byHand) {
+    // It plays video, so it only runs while the scene is shown.
+    const waiting = { ...browser, url: options.overlayUrl.replace(/overlay$/, 'waiting'), shutdown: true };
+    await place(SCENES.waiting, SOURCES.waiting, kind(/^browser_source/), waiting, full);
+    const { url } = (await call('GetInputSettings', { inputName: SOURCES.waiting })).inputSettings;
+    if (url !== waiting.url) await call('SetInputSettings', { inputName: SOURCES.waiting, inputSettings: { url: waiting.url }, overlay: true });
   }
 
   const property = camera.startsWith('dshow') ? 'video_device_id' : camera.startsWith('v4l2') ? 'device_id' : 'device';

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { FORMATS, KEY_CARD } from '../../shared/formats.ts';
-import { GAMES, GAME_IDS, MAX_LOGOS, starts, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { GAMES, GAME_IDS, MAX_LOGOS, WAITING_TITLES, starts, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
 import { ColorFilter } from './ColorFilter.tsx';
 import { Credit } from './Credit.tsx';
 import { fitLogo } from './logo.ts';
-import { upload, useMatch } from './useMatch.ts';
+import { saveMotion, upload, useMatch } from './useMatch.ts';
 
 type Match = ReturnType<typeof useMatch>;
 type Kind = 'character' | 'battlefield' | 'card';
@@ -225,6 +225,70 @@ function BackUpload({ game }: { game: GameId }) {
   );
 }
 
+/** Refuses files the stream could not play, before a long upload. */
+const playable = (file: File) => new Promise<boolean>((done) => {
+  const video = document.createElement('video');
+  const url = URL.createObjectURL(file);
+  const end = (ok: boolean) => { clearTimeout(timer); URL.revokeObjectURL(url); done(ok); };
+  const timer = setTimeout(() => end(false), 15_000);
+  video.muted = true;
+  video.preload = 'auto';
+  video.onloadeddata = () => end(video.videoWidth > 0);
+  video.onerror = () => end(false);
+  video.src = url;
+});
+
+function HeroVideo({ game, card, label, player, url, onPick }: { game: GameId; card: CardRef | null; label: string; player: string; url: string | null; onPick: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (file: File | null) => {
+    if (!card || busy) return;
+    setBusy(true); setError('');
+    try {
+      if (file && !(await playable(file))) throw new Error('This video cannot be played here. Use an MP4 (H.264) or WebM file.');
+      await saveMotion(game, card.id, file);
+    } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
+  };
+  return (
+    <div className="slot" role="group" aria-label={`Waiting screen, ${player}`}>
+      {url ? <video src={`${url}#t=0.1`} muted playsInline preload="metadata" /> : card?.image ? <img src={thumb(card.image)} alt="" /> : <span className="noimg" />}
+      <div><small>{player}</small><b>{card?.name ?? `No ${label.toLowerCase()} yet`}</b>{card && <small role="status">{busy ? 'Working…' : url ? 'Your video' : 'Animated card art'}</small>}</div>
+      <span className="slot-act">
+        {url && <button className="link" disabled={busy} onClick={() => save(null)}>Remove video</button>}
+        {card
+          ? <label className={`btn pick ${busy ? 'off' : ''}`}>{url ? 'Replace video' : 'Add video'}<input type="file" disabled={busy} accept="video/mp4,video/webm" aria-label={`Video for ${card.name}`} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void save(f); }} /></label>
+          : <button className="btn" onClick={onPick}>Choose</button>}
+      </span>
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}
+
+function WaitingPanel({ m, s, pick }: { m: Match; s: MatchState; pick: (p: Pick) => void }) {
+  const { board, sides, seatsOf, character } = table(s);
+  const { on, title } = s.waiting;
+  return (
+    <section className="panel" id="waiting">
+      <div className="spot-head">
+        <h2>Waiting screen</h2>
+        <span role="status">{on ? 'On stream now. It covers the table camera.' : 'Off. The match is on stream.'}</span>
+        <button className="btn primary" aria-pressed={on} onClick={() => m.act({ type: 'waiting', on: !on })}>{on ? 'Back to the match' : 'Show waiting screen'}</button>
+      </div>
+      <div className="wait-title">
+        <Field label="Headline" value={title} onSave={(v) => m.act({ type: 'waiting', title: v })} />
+        <div className="row" role="group" aria-label="Headline presets">{WAITING_TITLES.map((t) => <button key={t} className="btn" aria-pressed={t === title} onClick={() => m.act({ type: 'waiting', title: t })}>{t}</button>)}</div>
+      </div>
+      <div className="wait-heroes">
+        {Array.from({ length: sides }, (_, side) => seatsOf(side)).flat().map((seat) => {
+          const card = board.characters[seat];
+          return <HeroVideo key={`${s.game}${seat}${card?.id}`} game={s.game} card={card} label={character} player={s.names[seat] || `Player ${seat + 1}`} url={m.motions[seat] ?? null} onPick={() => pick({ slot: 'characters', seat, index: 0 })} />;
+        })}
+      </div>
+      <p className="hint">Names, round, round wins and logos come from the panels above. A video (MP4 or WebM, no sound) stays with its card, so you add it once. <a href="/waiting" target="_blank">Preview</a></p>
+    </section>
+  );
+}
+
 function Addresses({ game }: { game: GameId }) {
   const [info, set] = useState<{ addresses: string[]; port: number } | null>(null);
   useEffect(() => { fetch('/api/info').then((r) => r.json()).then(set, () => {}); }, []);
@@ -291,6 +355,7 @@ export function Control() {
           <nav aria-label="Jump to section">
             {Array.from({ length: sides }, (_, side) => <a key={side} href={`#p${side + 1}`} aria-label={`P${side + 1}, ${format.team ? 'team' : 'player'} ${side + 1}`}>P{side + 1}</a>)}
             <a href="#match" aria-label="Match settings">Match</a>
+            <a href="#waiting" aria-label="Waiting screen">Waiting</a>
             <a href="#cards" onClick={focusSearch} aria-label="Card spotlight">Cards</a>
           </nav>
           <button className="btn" onClick={m.undo} disabled={!m.canUndo || !m.operator}>Undo</button>
@@ -336,6 +401,7 @@ export function Control() {
           </section>
         </div>
         <p className="hint">Win game: +1 game win and the score resets. Win round: +1 round win and game wins go back to 0. You can type directly into any number.</p>
+        <WaitingPanel m={m} s={s} pick={setPicking} />
         <section className="panel" id="cards">
           <div className="spot-head">
             <h2>Card spotlight</h2>

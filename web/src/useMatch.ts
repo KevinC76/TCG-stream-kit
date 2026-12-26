@@ -9,6 +9,7 @@ export function useMatch() {
   const [state, setState] = useState<MatchState | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [library, setLibrary] = useState(0);
+  const [motions, setMotions] = useState<(string | null)[]>([]);
   const [online, setOnline] = useState(false);
   const [operator, setOperator] = useState(false);
   const [message, setMessage] = useState('');
@@ -56,7 +57,7 @@ export function useMatch() {
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.type === 'state') {
           if (build !== null && m.build !== build) return location.reload();
-          build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setOnline(true);
+          build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setMotions(m.motions); setOnline(true);
         }
         if (m.type === 'error') setMessage(m.message);
         if (m.type === 'auth') {
@@ -92,7 +93,7 @@ export function useMatch() {
   const undo = useCallback(() => send({ type: 'undo' }), [send]);
   const login = useCallback((pin: string) => { triedPin.current = pin; send({ type: 'auth', pin }); }, [send]);
 
-  return { state, library, canUndo, online, operator, message, act, undo, login };
+  return { state, library, motions, canUndo, online, operator, message, act, undo, login };
 }
 
 export async function upload(fields: Record<string, string>, file: File) {
@@ -103,4 +104,12 @@ export async function upload(fields: Record<string, string>, file: File) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(res.status === 413 ? 'File is too large (12 MB maximum).' : data.error ?? 'Upload failed.');
   return data;
+}
+
+/** Hero video for the waiting screen. It is stored with the card, not with the player. */
+export async function saveMotion(game: string, card: string, file: File | null) {
+  const body = file ? new FormData() : undefined;
+  if (file) body!.append('file', file);
+  const res = await fetch(`/api/motion/${game}/${encodeURIComponent(card)}`, { method: file ? 'POST' : 'DELETE', body, headers: { 'x-pin': sessionStorage.getItem(PIN_KEY) ?? '' } });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Upload failed.');
 }

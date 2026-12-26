@@ -46,6 +46,8 @@ export interface Board {
 
 /** show = face up, back = face down. The spotlight is always on the overlay. */
 export type SpotMode = 'show' | 'back';
+/** One-click headlines for the waiting screen; any other text can be typed. */
+export const WAITING_TITLES = ['Starting soon', 'Next match', 'Be right back', 'Thanks for watching'];
 
 export interface MatchState {
   game: GameId;
@@ -58,6 +60,8 @@ export interface MatchState {
   spotlight: { card: CardRef | null; mode: SpotMode };
   /** Store and sponsor logos, shown below the card. */
   logos: string[];
+  /** on = the waiting screen covers the whole overlay. */
+  waiting: { on: boolean; title: string };
 }
 
 export type Action =
@@ -81,6 +85,7 @@ export type Action =
   | { type: 'swapSides' }
   | { type: 'spotlight'; card: CardRef | null }
   | { type: 'spotlightMode'; mode: SpotMode }
+  | { type: 'waiting'; on?: boolean; title?: string }
   | { type: 'addLogo'; url: string }
   | { type: 'removeLogo'; url: string };
 
@@ -120,6 +125,7 @@ export function initialState(): MatchState {
     boards: Object.fromEntries(GAME_IDS.map((g) => [g, newBoard(FORMATS[g][0])])) as Record<GameId, Board>,
     spotlight: closed(),
     logos: [],
+    waiting: { on: false, title: WAITING_TITLES[0] },
   };
 }
 
@@ -168,6 +174,7 @@ export function restore(saved: any): MatchState {
     names: pad(saved.names, base.names).map((n) => english(n) as string), gameWins: pad(saved.gameWins, base.gameWins), roundWins: pad(saved.roundWins, base.roundWins),
     boards,
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: mode === 'show' ? 'show' : 'back' },
+    waiting: { on: saved.waiting?.on === true, title: text(saved.waiting?.title, 60) ?? base.waiting.title },
   };
 }
 
@@ -290,6 +297,11 @@ export function reduce(s: MatchState, a: Action): MatchState {
     case 'spotlightMode':
       if (!['show', 'back'].includes(a.mode) || (a.mode === 'show' && !s.spotlight.card)) return s;
       return { ...s, spotlight: { ...s.spotlight, mode: a.mode } };
+    case 'waiting': {
+      const { on = s.waiting.on } = a;
+      const title = a.title === undefined ? s.waiting.title : text(a.title, 60);
+      return typeof on !== 'boolean' || title === null ? s : { ...s, waiting: { on, title } };
+    }
     case 'addLogo': {
       const url = localUrl(a.url);
       return !url || s.logos.includes(url) || s.logos.length >= MAX_LOGOS ? s : { ...s, logos: [...s.logos, url] };
@@ -303,7 +315,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
 
 export type ClientMessage = { type: 'auth'; pin: string } | { type: 'undo' } | { type: 'action'; action: Action };
 export type ServerMessage =
-  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string }
+  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string; /** Hero video per seat for the active game. */ motions: (string | null)[] }
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
   | { type: 'heartbeat' };

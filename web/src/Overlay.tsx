@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GAMES, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
 import { useMatch } from './useMatch.ts';
+import { WaitingScreen } from './Waiting.tsx';
 
 const TURN_MS = 240;
 
 /** Designed for 1920×1080, but always fills the whole window whatever its ratio. */
-function useStage() {
+export function useStage() {
   const get = () => {
     const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
     return { width: innerWidth / scale, height: innerHeight / scale, transform: `scale(${scale})` };
@@ -65,15 +66,15 @@ function Flip({ id, src, className, children }: { id: string; src: string | null
 }
 
 /** An image that fails to load must never show a broken icon on stream. */
-function Picture({ src, className, fallback = null }: { src: string; className?: string; fallback?: ReactNode }) {
+export function Picture({ src, className, fallback = null }: { src: string; className?: string; fallback?: ReactNode }) {
   const [broken, setBroken] = useState(false);
   return broken ? fallback : <img className={className} src={src} alt="" onError={() => setBroken(true)} />;
 }
 
 /** The version number changes on every upload, so a new card back is used right away. */
-const Library = createContext(0);
-const useBack = (game: GameId) => `/img/back/${game}?v=${useContext(Library)}`;
-const Back = ({ src, game }: { src: string; game: GameId }) => <div className="ov-back"><Picture key={src} src={src} fallback={<b>{GAMES[game].label}</b>} /></div>;
+export const Library = createContext(0);
+export const useBack = (game: GameId) => `/img/back/${game}?v=${useContext(Library)}`;
+export const Back = ({ src, game }: { src: string; game: GameId }) => <div className="ov-back"><Picture key={src} src={src} fallback={<b>{GAMES[game].label}</b>} /></div>;
 
 function Portrait({ card, game }: { card: CardRef | null; game: GameId }) {
   const back = useBack(game);
@@ -119,7 +120,7 @@ function Player({ state, side }: { state: MatchState; side: number }) {
   );
 }
 
-const Pips = ({ won, of }: { won: number; of: number }) => <i className="ov-pips">{Array.from({ length: of }, (_, i) => <b key={i} className={i < won ? 'on' : ''} />)}</i>;
+export const Pips = ({ won, of }: { won: number; of: number }) => <i className="ov-pips">{Array.from({ length: of }, (_, i) => <b key={i} className={i < won ? 'on' : ''} />)}</i>;
 
 function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotlight']) {
   const open = mode === 'show' && card !== null;
@@ -140,7 +141,7 @@ const Logos = ({ urls }: { urls: string[] }) => urls.length === 0 ? null : (
 );
 
 export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) {
-  const { state, library } = useMatch();
+  const { state, library, motions } = useMatch();
   const stage = useStage();
   if (!state) return null; // never show an error message on stream
   const g = GAMES[state.game];
@@ -168,6 +169,7 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
         {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
         {show !== 'spotlight' && <Logos urls={state.logos} />}
       </aside>
+      {show === 'all' && state.waiting.on && <WaitingScreen state={state} motions={motions} />}
     </div>
     </Library.Provider>
   );

@@ -189,3 +189,16 @@ test('Gundam teams share 8 shields, Pokémon limited formats use 4 prizes', () =
 test('saves from before a game was added still open', () => {
   assert.equal(restore({ game: 'fab', boards: {} }).boards.gundam.scores[0], 6);
 });
+
+test('the waiting screen has its own headline, survives a new match and older saved files', () => {
+  let s = initialState();
+  assert.deepEqual(s.waiting, { on: false, title: 'Starting soon' });
+  s = reduce(s, { type: 'waiting', on: true });
+  s = reduce(s, { type: 'waiting', title: 'Be right back' });
+  assert.deepEqual(reduce(s, { type: 'newMatch' }).waiting, { on: true, title: 'Be right back' });
+  assert.equal(reduce(s, { type: 'waiting', on: 'yes' } as any), s);
+  assert.equal(reduce(s, { type: 'waiting', title: 5 } as any), s);
+  assert.deepEqual(restore(JSON.parse(JSON.stringify(s))).waiting, s.waiting);
+  const { waiting, ...old } = s;
+  assert.deepEqual(restore(old).waiting, { on: false, title: 'Starting soon' });
+});

@@ -1,6 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { open, rm, writeFile } from 'node:fs/promises';
+import { createWriteStream } from 'node:fs';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import type { CardRef, GameId } from '../shared/game.ts';
 import { moveFile, readJson } from './files.ts';
@@ -27,7 +30,11 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').r
 
 interface Upload { id: string; game: GameId; name: string; kind: CardKind; file: string; version: number }
 
+/** A looping video for the waiting screen. It belongs to a card, so it is only uploaded once. */
+interface Motion { game: GameId; id: string; file: string }
+
 export class Cards {
+  private motions: Motion[];
   private catalogs = new Map<GameId, CatalogCard[]>();
   private uploads: Upload[];
   private remote = new Map<string, CatalogCard>();
@@ -43,6 +50,7 @@ export class Cards {
     for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'icons', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
     for (const game of CATALOGS) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
+    this.motions = readJson(join(dir, 'uploads', 'motions.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
   }
 
@@ -219,6 +227,42 @@ export class Cards {
     });
   }
 
+  motion(game: GameId, id: string | undefined): string | null {
+    const found = this.motions.find((m) => m.game === game && m.id === id);
+    return found ? `/img/uploads/${found.file}` : null;
+  }
+
+  /** Videos can be large, so they go straight to disk instead of through memory. */
+  async addMotion(game: GameId, id: string, video: Readable & { truncated?: boolean }) {
+    const staged = join(this.dir, 'tmp', randomUUID());
+    try {
+      await pipeline(video, createWriteStream(staged));
+      if (video.truncated) throw new Error(`The video is too large (${MAX_VIDEO_MB} MB maximum).`);
+      const ext = await videoType(staged);
+      if (!ext) throw new Error('The file must be an MP4 or WebM video.');
+      const file = `motion-${randomUUID()}.${ext}`;
+      await this.inQueue(async () => {
+        await moveFile(staged, join(this.dir, 'uploads', file));
+        await this.saveMotions(game, id, { game, id, file });
+      });
+    } finally { await rm(staged, { force: true }); }
+  }
+
+  removeMotion(game: GameId, id: string) {
+    return this.inQueue(() => this.saveMotions(game, id));
+  }
+
+  private async saveMotions(game: GameId, id: string, entry?: Motion) {
+    const old = this.motions.filter((m) => m.game === game && m.id === id);
+    const next = [...this.motions.filter((m) => !old.includes(m)), ...(entry ? [entry] : [])];
+    const staged = join(this.dir, 'tmp', `motions-${randomUUID()}.json`);
+    await writeFile(staged, JSON.stringify(next, null, 2));
+    await moveFile(staged, join(this.dir, 'uploads', 'motions.json'));
+    this.motions = next;
+    // On Windows a video that is still playing can be locked; a leftover file does no harm.
+    for (const m of old) await rm(join(this.dir, 'uploads', m.file), { force: true }).catch(() => {});
+  }
+
   addLogo(bytes: Buffer) {
     return this.inQueue(async () => `/img/uploads/${await this.place(bytes, 'logo')}`);
   }
@@ -258,6 +302,17 @@ export function sniff(b: Buffer): string | null {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
   if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
   return null;
+}
+
+export const MAX_VIDEO_MB = 200;
+async function videoType(path: string): Promise<'mp4' | 'webm' | null> {
+  const file = await open(path);
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(12), 0, 12, 0);
+    if (bytesRead < 12) return null;
+    if (buffer.readUInt32BE(0) === 0x1a45dfa3) return 'webm';
+    return buffer.toString('latin1', 4, 8) === 'ftyp' && buffer.toString('latin1', 8, 12) !== 'qt  ' ? 'mp4' : null;
+  } finally { await file.close(); }
 }
 
 /** A truncated upload or download still starts correctly, so the end is checked too. */

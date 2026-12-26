@@ -66,6 +66,8 @@ for (const [name, kinds] of [['macOS', MAC], ['Windows', WINDOWS]] as const) tes
   assert.deepEqual([...obs.scenes.keys()], ['Scene', ...Object.values(SCENES)]);
   for (const s of [SCENES.match, SCENES.multi]) assert.deepEqual(obs.scenes.get(s)!.map((i) => i.sourceName), [SOURCES.backdrop, SOURCES.camera, SOURCES.overlay]);
   assert.equal(obs.inputs.get(SOURCES.overlay)!.settings.url, overlayUrl);
+  assert.deepEqual(obs.scenes.get(SCENES.waiting)!.map((i) => i.sourceName), [SOURCES.backdrop, SOURCES.waiting]);
+  assert.equal(obs.inputs.get(SOURCES.waiting)!.settings.url, 'http://localhost:3000/waiting');
   assert.deepEqual([first.cameras, first.chosen], [['Logitech C920', 'FaceTime'], null]);
   const moves = obs.moves.length;
   const second = await setup(call, { overlayUrl, camera: 'logitech' });
