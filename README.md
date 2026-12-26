@@ -87,13 +87,15 @@ Click a scene to show it.
 
 It shows each player's hero, name, game wins and round wins, plus the event, round and your logos. The operator page controls all of it. Pick a headline such as **Starting soon** or **Be right back**, or type your own.
 
-Card art moves by itself, for every game. To use a real video of a hero instead:
+Card art moves by itself, for every game, so you do not need any video. **The app does not include hero videos.** If you have your own, from a game's official site for example, you can use them instead. They stay on your computer.
 
-1. Download the video in your browser, for example from the game's official site. MP4 or WebM, up to 200 MB. It plays without sound.
-2. On the operator page, choose the hero for a player.
-3. Under **Waiting screen**, click **Add video**.
+1. On the operator page, choose the hero for a player.
+2. Under **Waiting screen**, click **Add video**, then either:
+   - click **Upload a video** and pick a file from the computer you are using, or
+   - pick a file from **your video folder**. This is `data/videos` in the scoreboard folder. Copy as many videos there as you like.
+3. If the hero is not in the middle, move the **Hero position in the video** slider.
 
-The video is saved with that hero, so you only do this once per hero. Check the game publisher's rules before you use their videos on a stream.
+The video stays linked to that hero, so you only do this once. Use MP4 or WebM, up to 200 MB each, about 1920 pixels wide; larger ones can stutter on an older laptop. The sound is not played. Check the game publisher's rules before you use their videos on a stream.
 
 ### Every time you stream
 

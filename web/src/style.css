@@ -144,10 +144,18 @@ input[type='file'] { width: 100%; min-width: 0; color: var(--dim); font-size: 14
 .slot small, .slot b { display: block; }
 .slot > video { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--ink-3); }
 .slot > .error { flex-basis: 100%; }
+.slot > .focus { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; color: var(--dim); font-size: 14px; }
+.focus input { flex: 1 1 160px; min-width: 0; height: 44px; accent-color: var(--accent); }
 .pick { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
 .pick input { position: absolute; inset: 0; opacity: 0; font-size: 0; cursor: pointer; }
 .pick:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
 .pick.off, fieldset:disabled .pick { opacity: .45; cursor: not-allowed; }
+.videos h3 { margin: 18px 0 8px; font-size: 1rem; }
+.videos ul { list-style: none; padding: 0; margin-top: 8px; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.videos li .btn { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.videos li .btn[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.videos input[type='search'] { width: 100%; }
+.videos .hint { margin-top: 14px; } .videos code { overflow-wrap: anywhere; user-select: all; }
 .wait-title { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 16px; }
 .wait-title .field { flex: 1 1 260px; }
 .wait-title .row { flex: 2 1 320px; }
@@ -343,7 +351,8 @@ dialog::backdrop { background: rgb(0 0 0 / .65); }
 .wt-sides > section { position: relative; flex: 1; min-width: 0; overflow: hidden; background: var(--ink); }
 .wt-heroes { position: absolute; inset: 0; display: flex; }
 .wt-hero { position: relative; flex: 1; min-width: 0; overflow: hidden; }
-.wt-video { width: 100%; height: 100%; object-fit: cover; }
+/* Starts below the headline, so it does not hide the hero's head. */
+.wt-video { position: absolute; top: 200px; width: 100%; height: calc(100% - 200px); object-fit: cover; }
 .wt-art { position: absolute; inset: 0; opacity: .5; }
 .wt-art img { position: absolute; left: 50%; top: 0; height: 215%; transform: translate(-50%, -8%); animation: wt-drift 26s ease-in-out infinite alternate; }
 .wt-dust { position: absolute; inset: 0 0 -540px; opacity: .55; animation: wt-dust 24s linear infinite;

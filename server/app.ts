@@ -1,6 +1,6 @@
 import { COLORS, parseColors } from '../shared/colors.ts';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -10,7 +10,7 @@ import multipart from '@fastify/multipart';
 import type { WebSocket } from 'ws';
 import { MAX_LOGOS, isGame, type ClientMessage, type ServerMessage } from '../shared/game.ts';
 import { Store } from './store.ts';
-import { Cards, MAX_VIDEO_MB, type CardKind } from './cards.ts';
+import { Cards, MAX_VIDEO_MB, isVideoName, type CardKind } from './cards.ts';
 
 const HEARTBEAT_MS = 4000;
 const MAX_FAILS = 8;
@@ -150,12 +150,23 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     const check = checkPin(req.ip, req.headers['x-pin']);
     if (check !== 'ok') return reply.code(check === 'wrong' ? 401 : 429).send({ error: 'Invalid operator PIN.' });
   };
+  const refuse = (reply: FastifyReply, err: unknown) => reply.code(400).send({ error: (err as Error).message });
+  app.get('/api/videos', { preHandler: motionPin }, async () => ({ folder: resolve(cards.videoDir), files: await cards.videos() }));
   app.post<MotionRoute>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
     const { game, id } = req.params;
     if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
     const file = await req.file({ limits: { fileSize: MAX_VIDEO_MB * 1024 * 1024 } });
     if (!file) return reply.code(400).send({ error: 'No file selected.' });
-    try { await cards.addMotion(game, id, file.file); } catch (err) { return reply.code(400).send({ error: (err as Error).message }); }
+    try { await cards.setMotion(game, id, { file: await cards.addVideo(file.filename, file.file) }); } catch (err) { return refuse(reply, err); }
+    broadcast();
+    return { ok: true };
+  });
+  app.patch<MotionRoute & { Body: { file?: unknown; focus?: unknown } | null }>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
+    const { game, id } = req.params;
+    const { file, focus } = req.body ?? {};
+    if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
+    if (typeof file !== 'string' && !(typeof focus === 'number' && focus >= 0 && focus <= 100)) return reply.code(400).send({ error: 'Invalid video or position.' });
+    try { await cards.setMotion(game, id, typeof file === 'string' ? { file } : { focus: focus as number }); } catch (err) { return refuse(reply, err); }
     broadcast();
     return { ok: true };
   });
@@ -168,6 +179,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   });
 
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'uploads'), prefix: '/img/uploads/', allowedPath: (p) => !p.endsWith('.json') });
+  await app.register(fastifyStatic, { root: cards.videoDir, prefix: '/img/videos/', decorateReply: false, allowedPath: (p) => isVideoName(p.replace(/^\//, '')) });
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'legends'), prefix: '/img/legends/', decorateReply: false });
   app.get<{ Params: { game: string; id: string } }>('/img/icon/:game/:id', async (req, reply) => {
     const { game, id } = req.params;

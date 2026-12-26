@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Action, ClientMessage, MatchState, ServerMessage } from '../../shared/game.ts';
+import type { Action, ClientMessage, MatchState, Motion, ServerMessage } from '../../shared/game.ts';
 
 const PIN_KEY = 'overlay-pin';
 const SILENCE_MS = 10_000;
@@ -9,7 +9,7 @@ export function useMatch() {
   const [state, setState] = useState<MatchState | null>(null);
   const [canUndo, setCanUndo] = useState(false);
   const [library, setLibrary] = useState(0);
-  const [motions, setMotions] = useState<(string | null)[]>([]);
+  const [motions, setMotions] = useState<(Motion | null)[]>([]);
   const [online, setOnline] = useState(false);
   const [operator, setOperator] = useState(false);
   const [message, setMessage] = useState('');
@@ -106,10 +106,21 @@ export async function upload(fields: Record<string, string>, file: File) {
   return data;
 }
 
-/** Hero video for the waiting screen. It is stored with the card, not with the player. */
-export async function saveMotion(game: string, card: string, file: File | null) {
-  const body = file ? new FormData() : undefined;
-  if (file) body!.append('file', file);
-  const res = await fetch(`/api/motion/${game}/${encodeURIComponent(card)}`, { method: file ? 'POST' : 'DELETE', body, headers: { 'x-pin': sessionStorage.getItem(PIN_KEY) ?? '' } });
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Upload failed.');
+const pinHeader = (): Record<string, string> => ({ 'x-pin': sessionStorage.getItem(PIN_KEY) ?? '' });
+
+/** The store's own video folder on the server laptop. */
+export async function listVideos(): Promise<{ folder: string; files: string[] }> {
+  const res = await fetch('/api/videos', { headers: pinHeader() });
+  if (!res.ok) throw new Error('Could not load the video list.');
+  return res.json();
+}
+
+/** Hero video for the waiting screen, linked to the card: a new file, one from the folder, a new hero position, or null to unlink it. */
+export async function saveMotion(game: string, card: string, change: File | { file: string } | { focus: number } | null) {
+  const headers = pinHeader();
+  let body: FormData | string | undefined;
+  if (change instanceof File) { body = new FormData(); body.append('file', change); }
+  else if (change) { body = JSON.stringify(change); headers['content-type'] = 'application/json'; }
+  const res = await fetch(`/api/motion/${game}/${encodeURIComponent(card)}`, { method: change instanceof File ? 'POST' : change ? 'PATCH' : 'DELETE', body, headers });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save the video.');
 }

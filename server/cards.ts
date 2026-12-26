@@ -1,11 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { open, rm, writeFile } from 'node:fs/promises';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { open, readdir, rm, writeFile } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
-import type { CardRef, GameId } from '../shared/game.ts';
+import type { CardRef, GameId, Motion as MotionRef } from '../shared/game.ts';
 import { moveFile, readJson } from './files.ts';
 
 export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
@@ -30,11 +29,15 @@ const fold = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').r
 
 interface Upload { id: string; game: GameId; name: string; kind: CardKind; file: string; version: number }
 
-/** A looping video for the waiting screen. It belongs to a card, so it is only uploaded once. */
-interface Motion { game: GameId; id: string; file: string }
+/** Links a looping video in the store's own video folder to a card, so it is only chosen once. */
+interface Motion { game: GameId; id: string; file: string; focus?: number }
+/** Official Flesh and Blood videos leave the left side empty for text, so the hero stands on the right. */
+const defaultFocus = (game: GameId) => (game === 'fab' ? 71 : 50);
 
 export class Cards {
   private motions: Motion[];
+  /** Belongs to the store: no videos ship with the app. */
+  readonly videoDir: string;
   private catalogs = new Map<GameId, CatalogCard[]>();
   private uploads: Upload[];
   private remote = new Map<string, CatalogCard>();
@@ -46,11 +49,12 @@ export class Cards {
 
   constructor(dir: string) {
     this.dir = dir;
+    this.videoDir = join(dir, 'videos');
     rmSync(join(dir, 'tmp'), { recursive: true, force: true }); // leftovers of interrupted uploads
-    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'icons', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
+    for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'icons', 'videos', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
     for (const game of CATALOGS) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
-    this.motions = readJson(join(dir, 'uploads', 'motions.json'), []);
+    this.motions = readJson(join(this.videoDir, 'heroes.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
   }
 
@@ -227,40 +231,64 @@ export class Cards {
     });
   }
 
-  motion(game: GameId, id: string | undefined): string | null {
+  /** Null when there is no video, or when its file was taken out of the folder. */
+  motion(game: GameId, id: string | undefined): MotionRef | null {
     const found = this.motions.find((m) => m.game === game && m.id === id);
-    return found ? `/img/uploads/${found.file}` : null;
+    const info = found && statSync(join(this.videoDir, found.file), { throwIfNoEntry: false });
+    return found && info?.isFile() ? { file: found.file, url: `/img/videos/${encodeURIComponent(found.file)}?v=${Math.round(info.mtimeMs)}`, focus: found.focus ?? defaultFocus(game) } : null;
+  }
+
+  /** Every video in the folder: uploads, and files the store copied there itself. */
+  async videos() {
+    const files = await readdir(this.videoDir, { withFileTypes: true });
+    return files.filter((f) => f.isFile() && isVideoName(f.name)).map((f) => f.name).sort((a, b) => a.localeCompare(b));
   }
 
   /** Videos can be large, so they go straight to disk instead of through memory. */
-  async addMotion(game: GameId, id: string, video: Readable & { truncated?: boolean }) {
+  async addVideo(name: string, video: Readable & { truncated?: boolean }) {
     const staged = join(this.dir, 'tmp', randomUUID());
     try {
       await pipeline(video, createWriteStream(staged));
       if (video.truncated) throw new Error(`The video is too large (${MAX_VIDEO_MB} MB maximum).`);
       const ext = await videoType(staged);
       if (!ext) throw new Error('The file must be an MP4 or WebM video.');
-      const file = `motion-${randomUUID()}.${ext}`;
-      await this.inQueue(async () => {
-        await moveFile(staged, join(this.dir, 'uploads', file));
-        await this.saveMotions(game, id, { game, id, file });
+      // Keep the name readable, without characters Windows refuses.
+      const base = name.replace(/\.[^.]*$/, '').normalize('NFC').replace(/[^\p{L}\p{N} ()_-]+/gu, ' ').replace(/ +/g, ' ').trim().slice(0, 80) || 'video';
+      return await this.inQueue(async () => {
+        const { size } = statSync(staged);
+        for (let n = 1; ; n++) {
+          const file = `${base}${n > 1 ? ` (${n})` : ''}.${ext}`;
+          const there = statSync(join(this.videoDir, file), { throwIfNoEntry: false });
+          // The same video uploaded again is not stored twice.
+          if (there?.isFile() && there.size === size) return file;
+          if (there) continue;
+          await moveFile(staged, join(this.videoDir, file));
+          return file;
+        }
       });
     } finally { await rm(staged, { force: true }); }
   }
 
-  removeMotion(game: GameId, id: string) {
-    return this.inQueue(() => this.saveMotions(game, id));
+  /** Links a video to a card or moves the hero in it. */
+  setMotion(game: GameId, id: string, change: { file?: string; focus?: number }) {
+    return this.inQueue(async () => {
+      if (change.file !== undefined && (!(await this.videos()).includes(change.file) || !(await videoType(join(this.videoDir, change.file))))) throw new Error('This video cannot be used. It must be an MP4 or WebM file in the video folder.');
+      const old = this.motions.find((m) => m.game === game && m.id === id);
+      const file = change.file ?? old?.file;
+      if (file) await this.saveMotions([...this.motions.filter((m) => m !== old), { game, id, file, focus: change.focus ?? (file === old?.file ? old.focus : undefined) }]);
+    });
   }
 
-  private async saveMotions(game: GameId, id: string, entry?: Motion) {
-    const old = this.motions.filter((m) => m.game === game && m.id === id);
-    const next = [...this.motions.filter((m) => !old.includes(m)), ...(entry ? [entry] : [])];
+  /** Only unlinks the video; the file stays in the folder for next time. */
+  removeMotion(game: GameId, id: string) {
+    return this.inQueue(() => this.saveMotions(this.motions.filter((m) => !(m.game === game && m.id === id))));
+  }
+
+  private async saveMotions(next: Motion[]) {
     const staged = join(this.dir, 'tmp', `motions-${randomUUID()}.json`);
     await writeFile(staged, JSON.stringify(next, null, 2));
-    await moveFile(staged, join(this.dir, 'uploads', 'motions.json'));
+    await moveFile(staged, join(this.videoDir, 'heroes.json'));
     this.motions = next;
-    // On Windows a video that is still playing can be locked; a leftover file does no harm.
-    for (const m of old) await rm(join(this.dir, 'uploads', m.file), { force: true }).catch(() => {});
   }
 
   addLogo(bytes: Buffer) {
@@ -305,6 +333,7 @@ export function sniff(b: Buffer): string | null {
 }
 
 export const MAX_VIDEO_MB = 200;
+export const isVideoName = (name: string) => /^[^.].*\.(mp4|webm)$/i.test(name);
 async function videoType(path: string): Promise<'mp4' | 'webm' | null> {
   const file = await open(path);
   try {

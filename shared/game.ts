@@ -313,9 +313,12 @@ export function reduce(s: MatchState, a: Action): MatchState {
   }
 }
 
+/** A hero video. focus = where the hero stands in it, in percent from the left. */
+export interface Motion { file: string; url: string; focus: number }
+
 export type ClientMessage = { type: 'auth'; pin: string } | { type: 'undo' } | { type: 'action'; action: Action };
 export type ServerMessage =
-  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string; /** Hero video per seat for the active game. */ motions: (string | null)[] }
+  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string; /** Hero video per seat for the active game. */ motions: (Motion | null)[] }
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
   | { type: 'heartbeat' };

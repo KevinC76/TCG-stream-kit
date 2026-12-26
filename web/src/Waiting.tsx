@@ -1,13 +1,26 @@
-import { useState } from 'react';
-import { GAMES, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { GAMES, table, type CardRef, type GameId, type MatchState, type Motion } from '../../shared/game.ts';
 import { Back, Library, Picture, Pips, useBack, useStage } from './Overlay.tsx';
 import { useMatch } from './useMatch.ts';
 
+/** Fills the space and keeps the hero in the middle, without leaving an empty edge. */
+function Video({ url, focus, onFail }: Omit<Motion, 'file'> & { onFail: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [ratio, setRatio] = useState(0);
+  useLayoutEffect(() => {
+    const v = ref.current!;
+    const spare = v.clientHeight * ratio - v.clientWidth;
+    const at = spare > 0 ? ((focus / 100) * v.clientHeight * ratio - v.clientWidth / 2) / spare : 0.5;
+    v.style.objectPosition = `${Math.min(1, Math.max(0, at)) * 100}% 50%`;
+  });
+  return <video ref={ref} className="wt-video" src={url} autoPlay muted loop playsInline onLoadedMetadata={(e) => setRatio(e.currentTarget.videoWidth / e.currentTarget.videoHeight)} onError={onFail} />;
+}
+
 /** The player's hero: the uploaded video, or the card itself in motion. */
-function Hero({ card, game, video }: { card: CardRef | null; game: GameId; video: string | null }) {
+function Hero({ card, game, video }: { card: CardRef | null; game: GameId; video: Motion | null }) {
   const back = useBack(game);
   const [failed, setFailed] = useState('');
-  if (video && failed !== video) return <video key={video} className="wt-video" src={video} autoPlay muted loop playsInline onError={() => setFailed(video)} />;
+  if (video && failed !== video.url) return <Video key={video.url} {...video} onFail={() => setFailed(video.url)} />;
   const art = card?.image ?? null;
   const face = card?.cutout ?? art;
   return (
@@ -19,7 +32,7 @@ function Hero({ card, game, video }: { card: CardRef | null; game: GameId; video
   );
 }
 
-export function WaitingScreen({ state, motions }: { state: MatchState; motions: (string | null)[] }) {
+export function WaitingScreen({ state, motions }: { state: MatchState; motions: (Motion | null)[] }) {
   const { board, format, sides, seatsOf } = table(state);
   const g = GAMES[state.game];
   return (

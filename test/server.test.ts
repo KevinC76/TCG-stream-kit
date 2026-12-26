@@ -312,9 +312,9 @@ test('curly apostrophes from phone keyboards still find cards', (t) => {
   return cards.search('fab', 'aspirant’s', null).then((l) => assert.equal(l.length, 1));
 });
 
-test('a hero video belongs to its card: PIN, file type, replace, restart and remove', async (t) => {
+test('a hero video lives in the store folder: PIN, file type, reuse, restart, unlink and missing files', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
-  const { host, app } = await start(t, dir);
+  const { host } = await start(t, dir);
   const op = await client(host);
   op.send({ type: 'auth', pin: PIN });
   await op.until((m) => m.type === 'auth' && m.ok);
@@ -322,25 +322,47 @@ test('a hero video belongs to its card: PIN, file type, replace, restart and rem
   op.send({ type: 'action', action: { type: 'setCard', slot: 'characters', seat: 1, card: { id: 'viserai/1', name: 'Viserai', image: null } } });
   await op.until((m) => m.state?.boards.fab.characters[1]);
   const url = `http://${host}/api/motion/fab/${encodeURIComponent('viserai/1')}`;
-  const send = (bytes: Buffer, pin = PIN) => { const body = new FormData(); body.append('file', new Blob([new Uint8Array(bytes)]), 'x.mp4'); return fetch(url, { method: 'POST', body, headers: { 'x-pin': pin } }); };
+  const send = (bytes: Buffer, pin = PIN) => { const body = new FormData(); body.append('file', new Blob([new Uint8Array(bytes)]), 'Viserai: 1?.mp4'); return fetch(url, { method: 'POST', body, headers: { 'x-pin': pin } }); };
   const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(100, 1)]);
-  const videos = () => readdirSync(join(dir, 'uploads')).filter((f) => f.startsWith('motion-'));
+  const videos = () => readdirSync(join(dir, 'videos')).filter((f) => f !== 'heroes.json').sort();
   assert.equal((await send(mp4, 'nope')).status, 401);
   assert.equal((await send(PNG)).status, 400);
   assert.deepEqual([videos(), readdirSync(join(dir, 'tmp'))], [[], []]);
   assert.equal((await send(mp4)).status, 200);
   const first = (await op.until((m) => m.motions?.[1])).motions;
   assert.equal(first[0], null);
-  const part = await fetch(`http://${host}${first[1]}`, { headers: { range: 'bytes=4-11' } });
+  assert.equal(first[1].focus, 71);
+  const move = (focus: unknown) => fetch(url, { method: 'PATCH', body: JSON.stringify({ focus }), headers: { 'x-pin': PIN, 'content-type': 'application/json' } });
+  assert.deepEqual([(await move(101)).status, (await move('5')).status, (await move(30)).status], [400, 400, 200]);
+  await op.until((m) => m.motions?.[1]?.focus === 30);
+  const part = await fetch(`http://${host}${first[1].url}`, { headers: { range: 'bytes=4-11' } });
   assert.deepEqual([part.status, await part.text()], [206, 'ftypisom']);
   assert.equal((await send(Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(100)]))).status, 200);
-  const second = (await op.until((m) => m.motions?.[1] && m.motions[1] !== first[1])).motions[1];
-  assert.match(second, /\.webm$/);
-  assert.equal(videos().length, 1);
-  assert.equal(new Cards(dir).motion('fab', 'viserai/1'), second);
+  const second = (await op.until((m) => m.motions?.[1] && m.motions[1].file !== first[1].file)).motions[1];
+  assert.deepEqual([first[1].file, second.file, second.focus], ['Viserai 1.mp4', 'Viserai 1.webm', 71]);
+  // The same file again is not stored twice; another video with that name gets its own.
+  await send(mp4);
+  await send(Buffer.concat([mp4, Buffer.alloc(5)]));
+  assert.deepEqual(videos(), ['Viserai 1 (2).mp4', 'Viserai 1.mp4', 'Viserai 1.webm']);
+  // Copied in by hand, then chosen from the list.
+  writeFileSync(join(dir, 'videos', 'Own file.MP4'), mp4);
+  writeFileSync(join(dir, 'videos', 'fake.mp4'), 'text');
+  writeFileSync(join(dir, 'videos', 'notes.txt'), 'text');
+  const list = () => fetch(`http://${host}/api/videos`, { headers: { 'x-pin': PIN } });
+  assert.equal((await fetch(`http://${host}/api/videos`)).status, 401);
+  assert.deepEqual((await (await list()).json()).files, ['fake.mp4', 'Own file.MP4', 'Viserai 1 (2).mp4', 'Viserai 1.mp4', 'Viserai 1.webm']);
+  const choose = async (file: string) => (await fetch(url, { method: 'PATCH', body: JSON.stringify({ file }), headers: { 'x-pin': PIN, 'content-type': 'application/json' } })).status;
+  assert.deepEqual([await choose('../state.json'), await choose('gone.mp4'), await choose('fake.mp4'), await choose('Own file.MP4')], [400, 400, 400, 200]);
+  const own = (await op.until((m) => m.motions?.[1]?.file === 'Own file.MP4')).motions[1];
+  assert.equal((await fetch(`http://${host}${own.url}`)).status, 200);
+  for (const hidden of ['heroes.json', 'notes.txt']) assert.equal((await fetch(`http://${host}/img/videos/${hidden}`)).status, 404);
+  assert.deepEqual(new Cards(dir).motion('fab', 'viserai/1'), own);
   assert.equal((await fetch(url, { method: 'DELETE' })).status, 401);
   assert.equal((await fetch(url, { method: 'DELETE', headers: { 'x-pin': PIN } })).status, 200);
   await op.until((m) => m.motions?.[1] === null);
-  assert.equal(videos().length, 0);
+  assert.equal(videos().length, 6);
+  await choose('Own file.MP4');
+  rmSync(join(dir, 'videos', 'Own file.MP4'));
+  assert.equal(new Cards(dir).motion('fab', 'viserai/1'), null);
   op.close();
 });
