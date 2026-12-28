@@ -9,7 +9,7 @@ const card = { id: 'x', name: 'Annie', image: '/img/card/riftbound/x' };
 
 test('starting values for each game', () => {
   const { boards } = initialState();
-  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2], [6, 2], [5, 2], [6, 2]]);
+  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2], [6, 2], [5, 2], [6, 2], [0, 2]]);
 });
 
 test('scores for an inactive game are ignored', () => {
@@ -153,8 +153,8 @@ test('damaged scores in an old file fall back to starting values', () => {
   assert.deepEqual(restore({ game: 'fab', boards: { fab: { scores: ['12', -4, 5000] } } }).boards.fab.scores, [40, 0, 999, 40]);
 });
 
-test('every MTG, Duel Masters, Pokémon and Gundam format has a slot for a main card', () => {
-  for (const game of ['mtg', 'duel-masters', 'pokemon', 'gundam'] as const) for (const f of FORMATS[game]) {
+test('every MTG, Duel Masters, Pokémon, Gundam and Hero Rush format has a slot for a main card', () => {
+  for (const game of ['mtg', 'duel-masters', 'pokemon', 'gundam', 'hero-rush'] as const) for (const f of FORMATS[game]) {
     const s = run({ type: 'setGame', game }, { type: 'setFormat', format: f.id }, { type: 'setCard', slot: 'characters', seat: 0, card });
     assert.ok(table(s).character, f.id);
     assert.equal(s.boards[game].characters[0]?.name, card.name);
@@ -188,6 +188,19 @@ test('Gundam teams share 8 shields, Pokémon limited formats use 4 prizes', () =
 
 test('saves from before a game was added still open', () => {
   assert.equal(restore({ game: 'fab', boards: {} }).boards.gundam.scores[0], 6);
+  const { 'hero-rush': _, ...boards } = initialState().boards;
+  assert.deepEqual([restore({ game: 'riftbound', boards }).boards['hero-rush'].scores[0], restore({ game: 'riftbound', boards }).boards['hero-rush'].target], [0, 9]);
+});
+
+test('Hero Rush counts Rush Points up from 0 to 9', () => {
+  const board = (s: MatchState) => s.boards['hero-rush'];
+  const s = run({ type: 'setGame', game: 'hero-rush' }, { type: 'setFormat', format: 'top-cut' }, { type: 'score', game: 'hero-rush', side: 0, delta: 9 });
+  assert.deepEqual([board(s).scores[0], board(s).target, board(s).winsNeeded], [9, 9, 2]);
+  // The score always starts at 0; only the target can change.
+  assert.equal(reduce(s, { type: 'setNumber', field: 'start', value: 5 }), s);
+  assert.equal(board(reduce(s, { type: 'setNumber', field: 'target', value: 7 })).target, 7);
+  const won = reduce(s, { type: 'winGame', side: 0 });
+  assert.deepEqual([board(won).scores[0], won.gameWins[0]], [0, 1]);
 });
 
 test('the waiting screen has its own headline, survives a new match and older saved files', () => {

@@ -11,6 +11,7 @@
 [data-game='pokemon'] { --accent: #f7d038; --on-accent: #1f1802; }
 [data-game='one-piece'] { --accent: #f28ab2; --on-accent: #2a0615; }
 [data-game='gundam'] { --accent: #cfd8e6; --on-accent: #10151d; }
+[data-game='hero-rush'] { --accent: #a79bff; --on-accent: #120b33; }
 * { box-sizing: border-box; margin: 0; }
 body { color: var(--paper); background: var(--ink); }
 [data-page='overlay'] body { background: transparent; overflow: hidden; }

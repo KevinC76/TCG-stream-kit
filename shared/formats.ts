@@ -8,7 +8,7 @@ export interface Format {
   players: 2 | 3 | 4;
   /** Two teams of two players with a shared score. */
   team?: boolean;
-  /** Starting life, shields or prizes. Riftbound uses `target`. */
+  /** Starting life, shields or prizes. Riftbound and Hero Rush use `target`. */
   start: number;
   target?: number;
   /** Games needed to win: 1 = Bo1, 2 = Bo3. */
@@ -30,6 +30,7 @@ const dm = (id: string, label: string): Format => ({ id, label, players: 2, star
 const pk = (id: string, label: string, wins = 2, start = 6): Format => ({ id, label, players: 2, start, wins, character: KEY_CARD });
 const op = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 5, wins, character: 'Leader' });
 const gcg = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 6, wins, character: KEY_CARD });
+const hr = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 0, target: 9, wins, character: KEY_CARD });
 
 export const FORMATS: Record<GameId, Format[]> = {
   riftbound: [
@@ -104,6 +105,11 @@ export const FORMATS: Record<GameId, Format[]> = {
     // Each player adds 4 cards to the shared shield area.
     { ...gcg('team-battle', 'Team Battle (2v2)'), players: 4, team: true, start: 8 },
     { ...gcg('battle-royale', 'Battle Royale'), players: 4 },
+  ],
+  'hero-rush': [
+    hr('standard', 'Standard'),
+    hr('top-cut', 'Top Cut (Bo3)', 2),
+    hr('sealed', 'Sealed'),
   ],
 };
 

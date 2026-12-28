@@ -204,6 +204,31 @@ async function gundam(): Promise<CatalogCard[]> {
   });
 }
 
+/** From the least to the most special print of the same card. */
+const HR_RARITIES = ['C', 'R', 'SR', 'GR', 'MR', 'UR', 'SEC'];
+async function heroRush(): Promise<CatalogCard[]> {
+  // One large request: smaller pages of this API can repeat one card and leave out another.
+  const { list, total } = await json('https://server.marvelherorush.com/marvel/card/list?page=1&page_size=5000&language=en');
+  if (!Array.isArray(list) || new Set(list.map((c: any) => c.id)).size !== total) throw new Error('the official card list is incomplete');
+  const rank = (c: any) => HR_RARITIES.includes(c.rarity) ? HR_RARITIES.indexOf(c.rarity) : HR_RARITIES.length;
+  const found = new Map<string, any>();
+  for (const c of list) {
+    // Rush Point cards only keep the score, and all share one name.
+    if (c.card_type !== 'character' || c.name.trim() === 'RUSH POINT') continue;
+    const prev = found.get(c.card_no);
+    if (!prev || rank(c) < rank(prev)) found.set(c.card_no, c);
+  }
+  return [...found.values()].map((c) => {
+    // Printed as 「The Devastator」Hulk; the hero comes first here, so lists sort by hero.
+    const [, title, hero] = c.name.replace(/[\u200b-\u200d\ufeff]/g, '').match(/^「(.+?)」\s*(.+)$/) ?? [];
+    const color = c.attribute.trim().toLowerCase();
+    return {
+      id: c.card_no, name: hero ? `${hero.trim()} - ${title.trim()}` : c.name.trim(), kind: 'card' as const, detail: `${c.card_no} · Level ${c.level} · ${color}`,
+      source: c.image?.url ? `${c.image.url}?imageView2/2/w/960/q/80/format/webp/ignore-error/1` : null, colors: [color],
+    };
+  });
+}
+
 const BACKS: Record<string, string> = {
   riftbound: 'https://raw.githubusercontent.com/AmphiBlocks/Riftbound-TTS/HEAD/Sleeves/Riftbound_CardBack_Blue.png',
   fab: 'https://images.talishar.net/public/cardimages/english/CardBack.webp',
@@ -245,7 +270,7 @@ async function backs() {
   }));
 }
 
-const jobs = { riftbound, fab, 'duel-masters': duelMasters, pokemon, 'one-piece': onePiece, gundam };
+const jobs = { riftbound, fab, 'duel-masters': duelMasters, pokemon, 'one-piece': onePiece, gundam, 'hero-rush': heroRush };
 let failed = false;
 const versionFile = join(out, 'versions.json');
 const versions = readJson<Record<string, string>>(versionFile, {});

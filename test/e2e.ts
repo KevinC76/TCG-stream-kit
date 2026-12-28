@@ -20,6 +20,7 @@ else {
     pokemon: { card: ['Pikachu'] },
     'one-piece': { character: ['Roronoa Zoro'] },
     gundam: { card: ['Gundam'] },
+    'hero-rush': { card: ['Hulk - The Devastator'] },
   };
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   mkdirSync(join(data, 'uploads'));
@@ -200,6 +201,22 @@ try {
     await shotOverlay(`${game}.png`);
   }
   step('Pokémon, One Piece and Gundam: starting score, main card and phone');
+
+  await op.locator('.tabs').getByRole('button', { name: 'Marvel Hero Rush' }).click();
+  await op.locator('.control[data-game=hero-rush]').waitFor();
+  await ovScore(0, 0);
+  await pick(0, 0, 'Hulk - The Devastator');
+  await op.locator('#cards input[type=search]').fill('Hulk - The Devastator');
+  await op.locator('#cards').getByRole('button', { name: /^Hulk - The Devastator/ }).first().click();
+  await overlay.locator('.ov-spot.in').waitFor();
+  assert.equal(await op.getByLabel('Points to win').inputValue(), '9');
+  assert.match(await overlay.locator('.ov-mid small').innerText(), /9 rush points/i);
+  await phoneB.goto(`${base}/score/hero-rush`);
+  await phoneB.getByRole('button', { name: /^Add 1/ }).first().tap();
+  await ovScore(0, 1);
+  await shotOverlay('hero-rush.png');
+  await phoneB.screenshot({ path: join(shots, 'phone-hero-rush.png') });
+  step('Hero Rush: counts up to 9 Rush Points, main card, spotlight and phone');
 
   await op.getByRole('button', { name: 'Duel Masters' }).click();
   await ovScore(0, 5);

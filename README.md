@@ -1,6 +1,6 @@
 # TCG Stream Kit
 
-A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The Gathering, Duel Masters, Pokémon, One Piece and Gundam. One laptop runs the server, phones on the same Wi-Fi change the score, and the OBS overlay updates instantly.
+A scoreboard for a store's stream table: Riftbound, Flesh and Blood, Magic: The Gathering, Duel Masters, Pokémon, One Piece, Gundam and Marvel Hero Rush. One laptop runs the server, phones on the same Wi-Fi change the score, and the OBS overlay updates instantly.
 
 A community project, free and noncommercial. Works on Windows and macOS.
 
@@ -126,6 +126,7 @@ The video stays linked to that hero, so you only do this once. Use MP4 or WebM, 
 - **Pokémon:** Standard, Expanded, Unlimited, Gym Leader Challenge, Prerelease/Sealed, Booster Draft. The number shows the Prize cards left: 6, or 4 in Prerelease and Draft.
 - **One Piece:** Standard, Extra Regulation, Top Cut, Sealed, Booster Draft, 2-on-2 Battle. Choosing a Leader sets the starting life (2 less in 2-on-2).
 - **Gundam:** Standard, Top Cut, Sealed, Booster Draft, Team Battle, Battle Royale. The number shows the shields left: 6, or 8 per team. The Base is not counted.
+- **Marvel Hero Rush:** Standard, Top Cut, Sealed. The number shows the Rush Points, counting up to 9. If a player wins because the other deck is empty, the operator presses **Win game**.
 
 ![Pokémon on stream: Prize cards left for each player and a Pikachu card on the right](docs/images/overlay-pokemon.jpg)
 
@@ -138,6 +139,10 @@ The video stays linked to that hero, so you only do this once. Use MP4 or WebM, 
 ![Gundam on stream: shields left for each player and an Aile Strike Gundam card on the right](docs/images/overlay-gundam.jpg)
 
 *Gundam, with the shields left.*
+
+![Marvel Hero Rush on stream: each player's Rush Points and a Hulk card on the right](docs/images/overlay-hero-rush.jpg)
+
+*Marvel Hero Rush, with each player's Rush Points.*
 
 The format sets the number of players, starting score and number of games. The operator can still change every number.
 
@@ -176,7 +181,7 @@ What each address shows is in [docs/pages.md](docs/pages.md).
 From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.18 or newer. `npm run obs` sets up OBS.
 
 - `/control`: operator page (PIN).
-- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`: score on phones, no sign-in.
+- `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`, `/score/hero-rush`: score on phones, no sign-in.
 - `/waiting`: the waiting screen on its own, for a separate OBS scene.
 - `/overlay`: everything for OBS, including the waiting screen when it is on. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
@@ -194,9 +199,9 @@ The code is licensed under [MIT](LICENSE). The license does not cover game names
 
 ## Data sources and rights
 
-Riot's official gallery and Riftcodex (Riftbound), the-fab-cube including its branches for new sets (Flesh and Blood), Scryfall (MTG), the Duel Masters Wiki through dabu/duelmasters-cockatrice (Duel Masters), PokemonTCG/pokemon-tcg-data (Pokémon), OPTCG API and the official site (One Piece), and deckodex/tcg-data (Gundam). Card back images: Riftbound-TTS, Talishar, Scryfall, Wikipedia, the official Pokémon TCG site and MOOgiwara. Pokémon type logos: partywhale/pokemon-type-icons (MIT).
+Riot's official gallery and Riftcodex (Riftbound), the-fab-cube including its branches for new sets (Flesh and Blood), Scryfall (MTG), the Duel Masters Wiki through dabu/duelmasters-cockatrice (Duel Masters), PokemonTCG/pokemon-tcg-data (Pokémon), OPTCG API and the official site (One Piece), deckodex/tcg-data (Gundam), and the official card list (Marvel Hero Rush). Card back images: Riftbound-TTS, Talishar, Scryfall, Wikipedia, the official Pokémon TCG site and MOOgiwara. Pokémon type logos: partywhale/pokemon-type-icons (MIT).
 
-One Piece and Gundam pictures carry the publisher's "SAMPLE" mark. There is no Gundam card back yet, so the overlay shows the game's name; upload one with **Replace the Gundam card back** on the operator page.
+One Piece, Gundam and Marvel Hero Rush pictures carry the publisher's "SAMPLE" mark. There is no Gundam or Marvel Hero Rush card back yet, so the overlay shows the game's name; upload one with **Replace the … card back** on the operator page.
 
 TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.
 
