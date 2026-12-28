@@ -1,18 +1,20 @@
 /** Match state and the rules for changing it. Shared by the server, web and tests. */
 import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
 
-/** hold = holding + or − changes the score by 5. note = explains the number on the overlay. */
+/** target = the score counts up to a number that wins the game. hold = holding + or − changes the score by 5. note = explains the number on the overlay. */
 export const GAMES = {
-  riftbound: { label: 'Riftbound', counter: 'Points', battlefield: true, ko: false, hold: false, note: '' },
-  fab: { label: 'Flesh and Blood', counter: 'Life', battlefield: false, ko: true, hold: true, note: '' },
-  mtg: { label: 'Magic: The Gathering', counter: 'Life', battlefield: false, ko: true, hold: true, note: '' },
+  riftbound: { label: 'Riftbound', counter: 'Points', battlefield: true, target: true, ko: false, hold: false, note: 'points' },
+  fab: { label: 'Flesh and Blood', counter: 'Life', battlefield: false, target: false, ko: true, hold: true, note: '' },
+  mtg: { label: 'Magic: The Gathering', counter: 'Life', battlefield: false, target: false, ko: true, hold: true, note: '' },
   // 0 shields does not mean a loss yet, so the player is not marked as out.
-  'duel-masters': { label: 'Duel Masters', counter: 'Shield', battlefield: false, ko: false, hold: false, note: '' },
+  'duel-masters': { label: 'Duel Masters', counter: 'Shield', battlefield: false, target: false, ko: false, hold: false, note: '' },
   // Prizes count down: taking the last one wins the game.
-  pokemon: { label: 'Pokémon', counter: 'Prizes', battlefield: false, ko: false, hold: false, note: 'prizes left' },
+  pokemon: { label: 'Pokémon', counter: 'Prizes', battlefield: false, target: false, ko: false, hold: false, note: 'prizes left' },
   // As in Duel Masters, 0 is not a loss yet in One Piece and Gundam.
-  'one-piece': { label: 'One Piece', counter: 'Life', battlefield: false, ko: false, hold: false, note: 'life left' },
-  gundam: { label: 'Gundam', counter: 'Shields', battlefield: false, ko: false, hold: false, note: 'shields left' },
+  'one-piece': { label: 'One Piece', counter: 'Life', battlefield: false, target: false, ko: false, hold: false, note: 'life left' },
+  gundam: { label: 'Gundam', counter: 'Shields', battlefield: false, target: false, ko: false, hold: false, note: 'shields left' },
+  // Rush Points count up; an empty deck also ends the game, which the operator records with Win game.
+  'hero-rush': { label: 'Marvel Hero Rush', counter: 'Rush Points', battlefield: false, target: true, ko: false, hold: false, note: 'Rush Points' },
 } as const;
 
 export type GameId = keyof typeof GAMES;
@@ -33,9 +35,9 @@ export interface Board {
   format: string;
   players: number;
   scores: number[];
-  /** Starting life/shields/prizes; always 0 for Riftbound. */
+  /** Starting life/shields/prizes; 0 in games that count up to a target. */
   start: number;
-  /** Riftbound points needed to win. */
+  /** Points needed to win, in games that count up. */
   target: number;
   /** Number of games needed to win (Bo3 = 2). */
   winsNeeded: number;
@@ -235,7 +237,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
       }
       if (a.field === 'target') return withBoard({ target: clamp(a.value, 1, 99) });
       if (a.field === 'players' && !format.team) return withBoard({ players: clamp(a.value, 2, MAX_SEATS) });
-      if (a.field === 'start' && s.game !== 'riftbound') return withBoard({ start: clamp(a.value, 1, MAX_SCORE) });
+      if (a.field === 'start' && !GAMES[s.game].target) return withBoard({ start: clamp(a.value, 1, MAX_SCORE) });
       return s;
     case 'setWins':
       if (!isSide(a.side) || !isInt(a.value)) return s;

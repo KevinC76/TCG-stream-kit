@@ -74,6 +74,14 @@ export const COLORS: Record<GameId, Color[]> = {
     { id: 'purple', label: 'Purple', hex: '#8a4aa8' },
     { id: 'colorless', label: 'No colour', hex: '#8a929e', alone: true },
   ],
+  'hero-rush': [
+    { id: 'red', label: 'Red', hex: '#d8323a' },
+    { id: 'yellow', label: 'Yellow', hex: '#e6c422' },
+    { id: 'blue', label: 'Blue', hex: '#2f7fd0' },
+    { id: 'green', label: 'Green', hex: '#2f9b62' },
+    { id: 'orange', label: 'Orange', hex: '#e07b2c' },
+    { id: 'purple', label: 'Purple', hex: '#8a4aa8' },
+  ],
 };
 
 /** Several colours mean the card must have all of them. */

@@ -425,7 +425,7 @@ export function Control() {
             <Field label="Event name" value={s.eventName} onSave={(value) => m.act({ type: 'setText', field: 'eventName', value })} />
             <Field label="Round label" value={s.roundLabel} onSave={(value) => m.act({ type: 'setText', field: 'roundLabel', value })} />
             <Field label="Games to win (Bo3 = 2)" number value={board.winsNeeded} onSave={(v) => m.act({ type: 'setNumber', field: 'winsNeeded', value: Number(v) })} />
-            {s.game === 'riftbound'
+            {g.target
               ? <Field label="Points to win" number value={board.target} onSave={(v) => m.act({ type: 'setNumber', field: 'target', value: Number(v) })} />
               : <Field label={s.game === 'one-piece' ? 'Starting life without a Leader' : `Starting ${g.counter.toLowerCase()} (applies on reset)`} number value={board.start} onSave={(v) => m.act({ type: 'setNumber', field: 'start', value: Number(v) })} />}
             <div className="row">
@@ -461,7 +461,7 @@ export function Control() {
       <footer>
         <Credit />
         <p>TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
-        <p>Unofficial fan project. Cards and artwork belong to Riot Games, Legend Story Studios, Wizards of the Coast, Takara Tomy, Nintendo/Creatures/GAME FREAK, Bandai, Eiichiro Oda/Shueisha/Toei Animation and SOTSU/SUNRISE.</p>
+        <p>Unofficial fan project. Cards and artwork belong to Riot Games, Legend Story Studios, Wizards of the Coast, Takara Tomy, Nintendo/Creatures/GAME FREAK, Bandai, Eiichiro Oda/Shueisha/Toei Animation, SOTSU/SUNRISE, MARVEL and JASON/CardFun.</p>
       </footer>
       <Confirm ask={ask} enabled={m.operator} onClose={() => setAsk(null)} />
       <dialog ref={dialog} onClose={() => setPicking(null)} aria-label="Choose a card">

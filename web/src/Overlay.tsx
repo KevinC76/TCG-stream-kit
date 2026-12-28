@@ -161,7 +161,7 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
                 <div className="ov-rounds"><b>{state.roundWins[0]}</b><span>Round wins</span><b>{state.roundWins[1]}</b></div>
               </>
             ) : <div className="ov-label">{state.roundLabel}</div>}
-            <small>{format.label.replace(/ \(.*\)$/, '')}{state.game === 'riftbound' ? ` · ${board.target} points` : g.note && ` · ${g.note}`}</small>
+            <small>{format.label.replace(/ \(.*\)$/, '')}{g.target ? ` · ${board.target} ${g.note}` : g.note && ` · ${g.note}`}</small>
           </section>
         </main>
       )}

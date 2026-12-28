@@ -13,13 +13,13 @@ export interface CatalogCard { id: string; name: string; kind: CardKind; detail:
 /** Raise this when the card sources or data shape change. */
 export const IMPORT_VERSION = '4';
 /** Games whose card list is imported. MTG is searched online instead. */
-export const CATALOGS = ['riftbound', 'fab', 'duel-masters', 'pokemon', 'one-piece', 'gundam'] as const;
+export const CATALOGS = ['riftbound', 'fab', 'duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush'] as const;
 /** Many cards share a name here, so the set, number and other names can be searched too. */
-const BY_DETAIL: GameId[] = ['duel-masters', 'pokemon', 'one-piece', 'gundam'];
+const BY_DETAIL: GameId[] = ['duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush'];
 export const USER_AGENT = 'tcg-stream-kit/0.1';
 const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json;q=0.9,*/*;q=0.8' };
 /** The server only downloads images from each dataset's official hosts. */
-const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/];
+const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/, /^marvel-tcg\.janime\.cn$/];
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 const MAX_IMAGE = 15 * 1024 * 1024;
 
@@ -318,6 +318,7 @@ function smallSource(source: string) {
   const url = new URL(source);
   if (url.hostname === 'cmsassets.rgpub.io') { url.searchParams.set('w', '240'); url.searchParams.set('fm', 'webp'); }
   else if (url.hostname === 'static.wikia.nocookie.net') url.pathname += '/revision/latest/scale-to-width-down/240';
+  else if (url.hostname === 'marvel-tcg.janime.cn') url.search = url.search.replace('/w/960/', '/w/240/');
   else url.pathname = url.pathname.replace('/large/', '/small/').replace(/^(\/pokemon\/.+)\/large$/, '$1/small').replace('_hires.png', '.png');
   return url.href;
 }
