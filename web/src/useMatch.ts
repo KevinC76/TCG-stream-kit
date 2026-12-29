@@ -134,6 +134,13 @@ export async function saveMotion(game: string, card: string, change: File | { fi
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save the video.');
 }
 
+/** The card behind each deck name, or null when no card has that name. */
+export async function findDecks(game: string, names: string[]): Promise<Record<string, { name: string; image: string | null } | null>> {
+  const res = await fetch('/api/decks', { method: 'POST', headers: { ...pinHeader(), 'content-type': 'application/json' }, body: JSON.stringify({ game, names }) });
+  if (!res.ok) throw new Error('Could not look up the pictures.');
+  return res.json();
+}
+
 /** Everything that talks to OBS. The server does the work; the OBS password never reaches the browser. */
 async function callObs(path: string, body?: object): Promise<ObsStatus | { moved: string[] }> {
   const headers = pinHeader();

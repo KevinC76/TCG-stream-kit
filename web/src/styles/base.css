@@ -18,9 +18,9 @@
 [data-game='yugioh'] { --accent: #d58a4a; --on-accent: #1f0e02; }
 * { box-sizing: border-box; margin: 0; }
 body { color: var(--paper); background: var(--ink); }
-:is([data-page='overlay'], [data-page='background'], [data-page='caster']) body { background: transparent; overflow: hidden; }
+:is([data-page='overlay'], [data-page='background'], [data-page='caster'], [data-page='metagame'], [data-page='bracket']) body { background: transparent; overflow: hidden; }
 [data-page='waiting'] body { overflow: hidden; }
-:is([data-page='overlay'], [data-page='background'], [data-page='caster']) { color-scheme: normal; }
+:is([data-page='overlay'], [data-page='background'], [data-page='caster'], [data-page='metagame'], [data-page='bracket']) { color-scheme: normal; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }

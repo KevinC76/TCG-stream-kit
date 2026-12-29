@@ -1,0 +1,65 @@
+/* Metagame and Top cut: a sheet over the background. Only transform and opacity move. */
+/* Never larger than on a 1920x1080 canvas, so a phone or a browser window shows the same picture. */
+.sheet { position: absolute; inset: 32px; max-width: 1856px; max-height: 1016px; margin: auto; padding: 26px 32px 30px; display: flex; flex-direction: column; font-family: var(--cond); background: var(--plate); border-top: 6px solid var(--accent); }
+.sheet > header { flex: none; display: flex; align-items: baseline; gap: 28px; }
+.sheet h1 { font-size: 72px; line-height: 1; white-space: nowrap; }
+.sheet header p { flex: 1; min-width: 0; font-size: 34px; font-weight: 600; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet header .part { flex: none; display: flex; align-items: center; gap: 14px; font-size: 34px; font-weight: 700; }
+.part i { width: 44px; height: 10px; background: var(--line); } .part i.on { background: var(--accent); }
+
+/* Metagame */
+.mg { flex: 1; min-height: 0; margin: 18px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; justify-content: center; }
+.mg li { flex: 0 1 132px; min-height: 0; display: grid; grid-template-columns: 620px minmax(0, 1fr); align-items: center; gap: 28px; }
+.mg.art li { grid-template-columns: 124px 540px minmax(0, 1fr); gap: 24px; }
+.mg .pic { height: calc(100% - 8px); min-height: 0; overflow: hidden; border-radius: 6px; background: var(--ink-3); }
+.mg .pic > * { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 18%; }
+.mg .pic.none { visibility: hidden; }
+.mg .name { min-width: 0; display: flex; align-items: center; gap: 16px; font-size: 40px; font-weight: 700; line-height: 1; }
+.mg .name > span:last-child { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.mg .name.long { font-size: 32px; }
+.mg .track { display: flex; align-items: center; gap: 18px; }
+.mg .fill { flex: none; height: 40px; border-radius: 0 6px 6px 0; background: var(--accent); transform-origin: 0 50%; animation: mg-grow .6s cubic-bezier(.2, .8, .2, 1) backwards; }
+.mg .other .fill { background: #7f8a99; } .mg .other .name { color: var(--dim); }
+.mg b { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.mg[data-n='few'] .name { font-size: 48px; } .mg[data-n='few'] .name.long { font-size: 38px; } .mg[data-n='few'] .fill { height: 56px; } .mg[data-n='few'] b { font-size: 56px; }
+.inks { flex: none; display: flex; gap: 4px; }
+.inks i { width: 26px; height: 40px; border: 2px solid var(--paper); } .inks i:first-child { border-radius: 6px 0 0 6px; } .inks i:last-child { border-radius: 0 6px 6px 0; } .inks i:only-child { border-radius: 6px; }
+@keyframes mg-grow { from { transform: scaleX(0); } }
+
+/* Top cut. p4, p8 and p16 = the size of the bracket. */
+.br { animation: br-in .5s ease-out; flex: 1; min-height: 0; margin-top: 14px; display: flex; gap: var(--gap); --gap: 48px; --row: 44px; }
+@keyframes br-in { from { opacity: 0; } }
+.br > section { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+.br h2 { flex: none; height: 40px; font-size: 28px; color: var(--dim); }
+.br-col { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.br-m { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.br-box { position: relative; background: var(--ink-3); }
+.br-box > div { height: var(--row); padding: 0 8px 0 0; display: flex; align-items: center; border-left: 8px solid transparent; }
+.br-box > div + div { border-top: 2px solid var(--ink); }
+.br-box i { flex: none; width: 44px; font: 600 24px/1 var(--cond); font-style: normal; text-align: center; color: var(--dim); }
+.br-box .who { flex: 1; min-width: 0; }
+.br-box strong, .br-box small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-box strong { font-size: 30px; line-height: 1.15; } .br-box strong.long { font-size: 21px; }
+.br-box small { font-size: 23px; font-weight: 600; line-height: 1.15; color: var(--dim); }
+.br-box .won { border-left-color: var(--accent); background: #3b4451; } .br-box .won svg { flex: none; width: 26px; height: 26px; margin-left: 4px; }
+.br-box .lost strong { color: var(--dim); font-weight: 600; }
+.br-box .tbd strong { color: var(--dim); font-weight: 600; }
+.br-box.bye { background: none; box-shadow: inset 0 0 0 2px var(--line); } .br-box.bye .tag { flex: none; margin-left: 10px; font-size: 24px; font-weight: 600; color: var(--dim); }
+/* Connector lines, half from each side. Lines a winner went through use the accent colour. */
+.br-m::before, .br-m::after { content: ''; position: absolute; width: calc(var(--gap) / 2 + 1px); border: 0 solid #7f8a99; }
+.br-m::before { right: 100%; top: calc(50% - 1.5px); border-top-width: 3px; }
+.br-m::after { left: 100%; height: 50%; border-right-width: 3px; }
+.br-m:nth-child(odd)::after { top: calc(50% - 1.5px); border-top-width: 3px; }
+.br-m:nth-child(even)::after { bottom: calc(50% - 1.5px); border-bottom-width: 3px; }
+.br-m.done::after { border-color: var(--accent); z-index: 1; }
+.br > section:first-child .br-m::before, .br > section:last-child .br-m::after { display: none; }
+.br-champ { position: absolute; inset-inline: 0; bottom: calc(50% + var(--row) + 24px); padding: 16px 20px 18px; background: var(--accent); color: var(--on-accent); animation: rise .4s ease-out; }
+.br-champ span { display: block; font-size: 28px; font-weight: 700; } .br-champ strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 56px; line-height: 1; }
+.br-champ strong.long { font-size: 40px; } .br-champ small { display: block; margin-top: 4px; font-size: 26px; font-weight: 600; }
+.br-next { position: absolute; inset-inline: 0; top: calc(50% + var(--row) + 36px); }
+.br-next h2 { height: 38px; } .br-next .br-champ { position: static; margin-top: 14px; padding: 12px 20px 14px; } .br-next .br-champ small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br.p8 { --row: 84px; --gap: 80px; } .br.p8 strong { font-size: 36px; } .br.p8 strong.long { font-size: 29px; }
+.br.p4 { --row: 104px; --gap: 110px; } .br.p4 strong { font-size: 44px; } .br.p4 strong.long { font-size: 36px; } .br.p4 .br-box small { font-size: 28px; }
+.br.p4 .br-champ strong, .br.p8 .br-champ strong { font-size: 72px; } .br.p4 .br-champ strong.long, .br.p8 .br-champ strong.long { font-size: 48px; }
+/* Two players: only a final. */
+.br.p2 { --row: 104px; width: 900px; margin-inline: auto; } .br.p2 strong { font-size: 44px; } .br.p2 strong.long { font-size: 36px; } .br.p2 .br-box small { font-size: 28px; } .br.p2 .br-champ strong { font-size: 72px; } .br.p2 .br-champ strong.long { font-size: 48px; }

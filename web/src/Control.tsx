@@ -4,15 +4,17 @@ import { GAMES, GAME_IDS, table, type GameId } from '../../shared/game.ts';
 import { Credit } from './Credit.tsx';
 import { Gallery } from './control/Gallery.tsx';
 import { MatchPanel } from './control/MatchPanel.tsx';
+import { MetagameView } from './control/MetagameView.tsx';
 import { PlayerPanel } from './control/PlayerPanel.tsx';
 import { LiveNow, StreamView, checkObs } from './control/StreamView.tsx';
 import { TimerPanel } from './control/TimerPanel.tsx';
+import { TopCutView } from './control/TopCutView.tsx';
 import { WaitingPanel } from './control/WaitingPanel.tsx';
 import { Confirm, Login, type Ask } from './control/dialogs.tsx';
 import type { Pick } from './control/fields.tsx';
 import { useMatch } from './useMatch.ts';
 
-const VIEWS = { match: 'Match', stream: 'Stream' };
+const VIEWS = { match: 'Match', stream: 'Stream', metagame: 'Metagame', bracket: 'Top cut' };
 type View = keyof typeof VIEWS;
 const VIEW_KEY = 'overlay-view';
 
@@ -44,7 +46,7 @@ export function Control() {
   // Keep the panel visible during short disconnects; the PIN screen is only for people who have not signed in.
   const [entered, setEntered] = useState(false);
   useEffect(() => { if (m.operator) setEntered(true); else if (m.online && m.message) setEntered(false); }, [m.operator, m.online, m.message]);
-  const [view, setView] = useState<View>(() => (sessionStorage.getItem(VIEW_KEY) === 'stream' ? 'stream' : 'match'));
+  const [view, setView] = useState<View>(() => { const v = sessionStorage.getItem(VIEW_KEY); return v !== null && Object.hasOwn(VIEWS, v) ? (v as View) : 'match'; });
   const open = (v: View) => { sessionStorage.setItem(VIEW_KEY, v); setView(v); scrollTo(0, 0); };
   // The server also sends every change; this is for the first look after signing in or reconnecting.
   useEffect(() => { if (m.operator) void checkObs(m); }, [m.operator]);
@@ -86,7 +88,11 @@ export function Control() {
         </div>
       </header>
       <fieldset disabled={!m.operator}>
-        {view === 'stream' ? <StreamView m={m} s={s} /> : <>
+        {view === 'stream' && <StreamView m={m} s={s} />}
+        {/* These stay in the page, so a half-typed list survives a look at another view. */}
+        <div hidden={view !== 'metagame'}><MetagameView key={s.game} m={m} s={s} open={view === 'metagame'} /></div>
+        <div hidden={view !== 'bracket'}><TopCutView m={m} s={s} ask={setAsk} /></div>
+        {view === 'match' && <>
         <div className={`grid n${sides}`}>
           {Array.from({ length: sides }, (_, side) => <PlayerPanel key={`${s.game}-${side}`} m={m} s={s} side={side} pick={setPicking} />)}
           <MatchPanel m={m} s={s} ask={setAsk} />
