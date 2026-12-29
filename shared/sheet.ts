@@ -14,7 +14,7 @@ export const MAX_ENTRIES = 2000;
 export const MAX_SHEETS = 100;
 export const MAX_ROWS = 10_000;
 export const MAX_COLUMNS = 200;
-/** Per sheet, with empty cells: formatting alone also makes cells. */
+/** Per file, with empty cells: formatting alone also makes cells, and one cell far to the right makes a whole row. */
 export const MAX_CELLS = 200_000;
 /** Longer text is cut. A name is never this long. */
 export const MAX_TEXT = 300;
@@ -24,11 +24,12 @@ const damaged = (what: string) => new SheetError(`The file is damaged (${what}).
 const cell = (s: string) => s.slice(0, MAX_TEXT * 2).trim().slice(0, MAX_TEXT);
 
 /** Drops the empty cells and rows at the end, and checks the size of what is left. */
-function tidy(rows: string[][]): string[][] {
+function tidy(rows: string[][], budget = { cells: MAX_CELLS }): string[][] {
   const clean = Array.from(rows, (r) => {
     const row = Array.from(r ?? [], (c) => c ?? '');
     while (row.length && !row.at(-1)) row.pop();
     if (row.length > MAX_COLUMNS) throw new SheetError(`The table has more than ${MAX_COLUMNS} columns. ${COPY}`);
+    if ((budget.cells -= row.length) < 0) throw tooManyCells();
     return row;
   });
   while (clean.length && !clean.at(-1)!.length) clean.pop();
@@ -275,7 +276,7 @@ function column(ref: string): number {
   return n - 1;
 }
 
-function readRows(xml: string, strings: string[]): string[][] {
+function readRows(xml: string, strings: string[], budget: { cells: number }): string[][] {
   const rows: string[][] = [];
   let row = -1, col = -1, count = 0, type = '', value = '', aid = false;
   const put = () => {
@@ -309,7 +310,7 @@ function readRows(xml: string, strings: string[]): string[][] {
     // <f> is the formula itself; its result is in <v>.
     else if (tag.close && (tag.name === 'v' || (tag.name === 't' && !aid))) value += tag.text;
   }
-  return tidy(rows);
+  return tidy(rows, budget);
 }
 
 async function readXlsx(bytes: Uint8Array): Promise<Sheet[]> {
@@ -332,11 +333,12 @@ async function readXlsx(bytes: Uint8Array): Promise<Sheet[]> {
   const shared = parts.find((r) => r.type === 'sharedStrings')?.path;
   const strings = shared ? readStrings(await zip.text(shared)) : [];
   const sheets: Sheet[] = [];
+  const budget = { cells: MAX_CELLS };
   for (const { name, id } of list) {
     const part = parts.find((r) => r.id === id);
     if (part && part.type !== 'worksheet') continue; // a chart on its own sheet
     if (!part) throw damaged(`sheet "${name}" is missing`);
-    sheets.push({ name, rows: readRows(await zip.text(part.path), strings) });
+    sheets.push({ name, rows: readRows(await zip.text(part.path), strings, budget) });
   }
   return sheets;
 }

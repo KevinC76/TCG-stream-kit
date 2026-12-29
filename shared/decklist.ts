@@ -13,6 +13,7 @@ export interface DeckCount { name: string; count: number; colors: string[] }
 const MAX_COUNT = 100_000;
 /** Above this the wrong column was probably chosen, and comparing every pair would take long. */
 const MAX_COMPARE = 300;
+const MAX_ALIKE = 50;
 
 const at = (row: string[] | undefined, col: number | null) => (col === null ? '' : (row?.[col] ?? '').replace(/\s+/g, ' ').trim());
 const filled = (row: string[]) => row.filter((c) => c.trim()).length;
@@ -211,7 +212,7 @@ export function countDecks(game: GameId, rows: string[][], columns: Columns): { 
   const decks = [...found.values()].map((d) => ({ ...d, name: [...d.spellings].reduce((a, b) => (b[1] > a[1] ? b : a))[0] }));
   decks.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'en'));
   const alike: [string, string][] = [];
-  if (decks.length <= MAX_COMPARE) decks.forEach((a, i) => { for (const b of decks.slice(i + 1)) if (!(a.pure && b.pure) && looksAlike(a.name, b.name)) alike.push([a.name, b.name]); });
+  if (decks.length <= MAX_COMPARE) decks.forEach((a, i) => { for (const b of decks.slice(i + 1)) if (alike.length < MAX_ALIKE && !(a.pure && b.pure) && looksAlike(a.name, b.name)) alike.push([a.name, b.name]); });
   return { decks: decks.map(({ name, count, colors }) => ({ name, count, colors })), skipped: skipped.sort((a, b) => a.line - b.line), alike };
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
 import { Cards } from '../server/cards.ts';
 import { Store, loadPin } from '../server/store.ts';
@@ -413,4 +413,59 @@ test('deck names find their card: exact, without punctuation, and without the ti
   assert.equal((await post({ game: 'fab', names: ['x'.repeat(200_000)] })).code, 413);
   assert.equal((await post({ game: 'fab', names: ['Bravo'] }, null)).code, 401);
   assert.equal((await post({ game: 'fab', names: ['Bravo'] }, '000000')).code, 401);
+});
+
+test('the largest metagame, with long Japanese names, fits in one message', async (t) => {
+  const { host } = await start(t);
+  const op = await client(host);
+  op.send({ type: 'auth', pin: PIN });
+  await op.until((m) => m.type === 'auth' && m.ok);
+  const rows = Array.from({ length: 80 }, (_, i) => ({ name: `${'龍'.repeat(57)}${i}`, count: 1, image: `/img/card/one-piece/${'x'.repeat(100)}`, colors: [] }));
+  op.send({ type: 'action', action: { type: 'metagame', game: 'one-piece', rows } });
+  assert.equal((await op.until((m) => m.state?.metagame)).state.metagame.rows.length, 80);
+  op.close();
+});
+
+test('a website cannot lock the operator out, and a name that is not ours is refused', async (t) => {
+  const { app } = await start(t);
+  const get = (headers: Record<string, string>) => app.inject({ url: '/api/videos', headers });
+  // What eight images on another site do: requests without a PIN.
+  for (let i = 0; i < 12; i++) assert.equal((await get({})).statusCode, 401);
+  assert.equal((await get({ 'x-pin': PIN })).statusCode, 200);
+  for (let i = 0; i < 8; i++) assert.equal((await get({ 'x-pin': '000000' })).statusCode, 401);
+  assert.equal((await get({ 'x-pin': PIN })).statusCode, 429);
+  // A site that points its own name at this computer sends a matching Origin.
+  for (const host of ['evil.example:3000', 'localhost.evil.example', '127.0.0.1.evil.example']) assert.equal((await app.inject({ url: '/api/info', headers: { host, origin: `http://${host}` } })).statusCode, 403, host);
+  for (const host of ['localhost:3000', '192.168.1.7:3000', '[::1]:3000']) {
+    const res = await app.inject({ url: '/api/info', headers: { host, origin: `http://${host}` } });
+    assert.deepEqual([res.statusCode, res.headers['x-content-type-options'], res.headers['content-security-policy']], [200, 'nosniff', "frame-ancestors 'self'"], host);
+  }
+});
+
+test('a phone that floods the server loses its extra taps, the others keep theirs', async (t) => {
+  const { host } = await start(t);
+  const [flood, player] = await Promise.all([client(host), client(host)]);
+  for (let i = 0; i < 500; i++) flood.send(score(1));
+  player.send(score(1, 1));
+  const { state } = await player.until((m) => m.state?.boards.riftbound.scores[1] === 1);
+  assert.ok(state.boards.riftbound.scores[0] >= 60 && state.boards.riftbound.scores[0] < 100, `${state.boards.riftbound.scores[0]} taps counted`);
+  flood.close(); player.close();
+});
+
+test('a connection that never reads is closed before it fills the memory', async (t) => {
+  const { app, host } = await start(t);
+  const deaf = connect(Number(host.split(':')[1]), '127.0.0.1');
+  deaf.on('error', () => {});
+  deaf.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+  await new Promise((r) => deaf.once('data', r));
+  deaf.pause();
+  const op = await client(host);
+  op.send({ type: 'auth', pin: PIN });
+  await op.until((m) => m.type === 'auth' && m.ok);
+  const sockets = () => app.websocketServer.clients.size;
+  assert.equal(sockets(), 2);
+  const rows = (n: number) => Array.from({ length: 80 }, (_, i) => ({ name: `${'龍'.repeat(55)}${n}-${i}`, count: 1, image: null, colors: [] }));
+  for (let n = 0; n < 400 && sockets() === 2; n++) { op.send({ type: 'action', action: { type: 'metagame', game: 'one-piece', rows: rows(n) } }); await op.until((m) => m.state?.metagame?.rows.some((r: any) => r.name.endsWith(`${n}-0`))); }
+  assert.equal(sockets(), 1);
+  op.close(); deaf.destroy();
 });

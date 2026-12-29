@@ -149,16 +149,23 @@ test('limits: rows, columns, cells and text', async () => {
   assert.ok(MAX_CELLS > MAX_ROWS * 10);
 });
 
+/** Time of the processor, so other programs on a busy computer do not count. */
+const cpu = (start: NodeJS.CpuUsage) => process.cpuUsage(start).user / 1000;
 test('text made to slow the reader down is still quick', async () => {
   const n = 1_500_000;
   for (const s of [' '.repeat(n), '"'.repeat(n), `a${' "'.repeat(n / 2)}`, 'a '.repeat(n / 2), '<'.repeat(n)]) {
-    const start = performance.now();
+    const start = process.cpuUsage();
     await csv(s).catch((err) => assert.ok(err instanceof SheetError));
-    assert.ok(performance.now() - start < 1500, JSON.stringify(s.slice(0, 5)));
+    assert.ok(cpu(start) < 1500, JSON.stringify(s.slice(0, 5)));
   }
   for (const s of ['<'.repeat(n), '<a '.repeat(n), `<c ${' r '.repeat(n)}>`, `<c ${' r="'.repeat(n)}`, '&'.repeat(n), '&#'.repeat(n), '_x00'.repeat(n), '<a/>'.repeat(n), `<c${' '.repeat(n)}/>`, '<!--'.repeat(n)]) {
-    const start = performance.now();
+    const start = process.cpuUsage();
     await xlsx(book([row(s)])).catch((err) => assert.ok(err instanceof SheetError, String(err)));
-    assert.ok(performance.now() - start < 2500, `${JSON.stringify(s.slice(0, 9))} took ${Math.round(performance.now() - start)} ms`);
+    assert.ok(cpu(start) < 2500, `${JSON.stringify(s.slice(0, 9))} took ${Math.round(cpu(start))} ms`);
   }
+});
+
+test('one cell far to the right in every row, on many sheets, does not fill the memory', async () => {
+  const far = Array.from({ length: 10_000 }, (_, i) => `<row r="${i + 1}"><c r="GR${i + 1}"><v>1</v></c></row>`).join('');
+  await assert.rejects(xlsx(book(Array(40).fill(far))), /more than 200000 cells/);
 });

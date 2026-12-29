@@ -145,3 +145,20 @@ test('a flood of gallery pictures cannot hold up the card that the operator show
   cards.stop();
   await Promise.all([...small, ...full]);
 });
+
+test('downloads: six at a time, and the card that the operator shows goes first', async (t) => {
+  let running = 0, most = 0;
+  const { dir, asked } = await withCards(t, 'pokemon', Array.from({ length: 60 }, (_, i) => `https://images.pokemontcg.io/set/${i}.png`), async () => {
+    most = Math.max(most, ++running);
+    await new Promise((r) => setTimeout(r, 10));
+    running--;
+    return new Response(new Uint8Array(JPG));
+  });
+  const cards = new Cards(dir);
+  const all = Array.from({ length: 60 }, (_, i) => cards.image('pokemon', String(i)));
+  cards.want('pokemon', '59');
+  assert.ok(await cards.image('pokemon', '59'));
+  assert.ok(asked.length <= 14, `${asked.length} downloads came first`);
+  assert.ok((await Promise.all(all)).every(Boolean));
+  assert.equal(most, 6);
+});

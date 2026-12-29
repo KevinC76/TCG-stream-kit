@@ -32,7 +32,7 @@ export interface BracketMatch { seeds: [number | null, number | null]; winner: n
 
 export const bracketSize = (players: number) => 2 ** Math.ceil(Math.log2(Math.max(MIN_CUT, players)));
 
-/** First-round order, so seeds 1 and 2 can only meet in the final: 1 8 4 5 2 7 3 6. */
+/** First-round order, so seeds 1 and 2 can only meet in the final: 1 8 4 5 3 6 2 7. */
 export function seedOrder(size: number): number[] {
   let order = [1];
   while (order.length < size) order = order.flatMap((seed, i) => { const other = order.length * 2 + 1 - seed; return i % 2 ? [other, seed] : [seed, other]; });
