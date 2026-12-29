@@ -43,8 +43,8 @@ export function tables(game: GameId): { players: Table; decks: Table } {
   };
 }
 
-/** The mark at the start makes Excel read it as UTF-8. */
-export const csv = (t: Table) => `\uFEFF${t.rows.map((r) => r.map((c) => (/[",\r\n]/.test(String(c)) ? `"${String(c).replaceAll('"', '""')}"` : c)).join(',')).join('\r\n')}\r\n`;
+/** The mark at the start makes Excel read it as UTF-8. Line ends as Git stores them, so a rerun changes nothing. */
+export const csv = (t: Table) => `\uFEFF${t.rows.map((r) => r.map((c) => (/[",\r\n]/.test(String(c)) ? `"${String(c).replaceAll('"', '""')}"` : c)).join(',')).join('\n')}\n`;
 
 /** A zip file. Tests also use it to make broken and hostile ones. */
 export function zip(files: Record<string, string | Uint8Array>, deflate = false): Buffer {
