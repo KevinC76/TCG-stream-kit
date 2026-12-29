@@ -159,8 +159,8 @@ async function onStream(k: Kit) {
     assert.deepEqual([...await problems(chart), ...await problems(cut)], [], game);
   }
   k.act({ type: 'setGame', game: 'riftbound' });
-  await chart.locator('.ov[data-game=yugioh]').waitFor();
-  assert.match(await chart.locator('.sheet header p').innerText(), /Yu-Gi-Oh!/);
+  // The name of the game only appears once the page knows that the table plays another one.
+  await chart.locator('.ov[data-game=yugioh] .sheet header p', { hasText: 'Yu-Gi-Oh!' }).waitFor();
   step('all ten games: own colours and background, ink pairs for Lorcana, and a list keeps its game when the table changes');
 
   k.act({ type: 'background', scene: 'metagame', background: { kind: 'solid', color: '#1b3a4b' } }, { type: 'background', scene: 'bracket', background: { kind: 'transparent' } });
