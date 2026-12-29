@@ -274,7 +274,7 @@ test('caster cameras: one or two, shared with the table, and off again', async (
   await app.send('ask');
   const choose = (table: unknown, caster1: unknown, caster2: unknown) => app.api('/cameras', { table, caster1, caster2 });
   const picked = await choose('c920', 'ft', null);
-  assert.deepEqual([picked.code, picked.body.chosen], [200, { table: 'c920', caster1: 'ft', caster2: null }]);
+  assert.deepEqual([picked.code, picked.body.chosen], [200, { table: 'c920', caster1: 'ft', caster2: null, player1: null, player2: null }]);
   assert.ok(picked.body.unsent.includes('Table Camera: Logitech C920') && picked.body.unsent.includes('Caster Camera 1: FaceTime'));
   assert.deepEqual((await app.send('ask')).body.unsent, []);
   assert.deepEqual(obs.names(CASTER), [SOURCES.casterBackground, SOURCES.caster1, SOURCES.caster]);
@@ -333,7 +333,7 @@ test('OBS closed, opened later, closed again: choices are kept and listed', asyn
   app.act({ type: 'show', part: 'card', on: false });
   app.act({ type: 'show', part: 'logos', on: false });
   await wait('the camera place is listed', () => app.last().unsent.includes(`Place of "${SOURCES.camera}" in "${MATCH}"`));
-  assert.deepEqual((await app.api('/cameras', { table: 'c920', caster1: 'ft', caster2: null })).body.chosen, { table: 'c920', caster1: 'ft', caster2: null });
+  assert.deepEqual((await app.api('/cameras', { table: 'c920', caster1: 'ft', caster2: null })).body.chosen, { table: 'c920', caster1: 'ft', caster2: null, player1: null, player2: null });
   const later = await fakeObs(t, WINDOWS, first.port);
   await app.online();
   assert.deepEqual((await app.send('ask')).body.unsent, []);
@@ -579,4 +579,44 @@ test('OBS that was open before the server: pages that are not connected are load
   await new Promise((r) => setTimeout(r, 400));
   // The waiting, metagame and top cut pages are off the screen: OBS loads those itself.
   assert.deepEqual([...new Set(obs.fake.reloaded)].sort(), [SOURCES.casterBackground, SOURCES.overlay]);
+});
+
+test('player cameras: placed with Send, taken away with another layout, and shared with a caster', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  const choose = (table: string | null, player1: string | null, player2: string | null, caster1: string | null = null) => app.api('/cameras', { table, caster1, caster2: null, player1, player2 });
+  const device = (source: string) => obs.inputs.get(source)?.settings.video_device_id;
+  assert.deepEqual([(await choose('c920', 'c920', null)).code, (await choose('c920', 'ft', 'ft')).code], [400, 400], 'one camera has one place in the scene');
+  assert.equal((await choose('c920', 'ft', null)).code, 200);
+  await app.send('ask');
+  assert.deepEqual(obs.names(MATCH), LAYERS, 'the other layouts have no player cameras');
+
+  app.act({ type: 'pickLayout', layout: 'faces' });
+  await wait('unsent', () => app.last().unsent.includes('Layout: Player cameras'));
+  assert.deepEqual([(await app.send('ask')).code, app.store.state.scenes.layout, app.last().unsent], [200, 'faces', []]);
+  assert.deepEqual(obs.names(MATCH), [SOURCES.background, SOURCES.camera, SOURCES.player1, SOURCES.overlay]);
+  assert.deepEqual([obs.place(MATCH, SOURCES.camera), obs.place(MATCH, SOURCES.player1), device(SOURCES.player1)], [[320, 1280, 180, 720], [0, 320, 0, 500], 'ft']);
+  assert.deepEqual(obs.names(MULTI_SCENE), LAYERS, 'not for 3-4 players');
+
+  // Undo hides the camera with the layout, and the next Send brings it back.
+  app.store.undo();
+  await wait('hidden', () => obs.item(MATCH, SOURCES.player1).sceneItemEnabled === false);
+  assert.equal(app.store.state.scenes.layout, 'right');
+  await app.send('ask');
+  assert.deepEqual([app.store.state.scenes.layout, obs.item(MATCH, SOURCES.player1).sceneItemEnabled], ['faces', true]);
+
+  // Windows cannot open a camera twice, so a player and a caster with the same one share a source.
+  assert.equal((await choose('c920', null, 'ft', 'ft')).code, 200);
+  await app.send('ask');
+  assert.deepEqual([obs.place(MATCH, SOURCES.caster1), obs.item(MATCH, SOURCES.player1).sceneItemEnabled, device(SOURCES.caster1), device(SOURCES.player1)], [[1600, 320, 0, 500], false, 'ft', '']);
+  assert.deepEqual(obs.names(MATCH).at(-1), SOURCES.overlay);
+  app.act({ type: 'pickLayout', layout: 'right' });
+  await app.send('ask');
+  assert.deepEqual([obs.item(MATCH, SOURCES.caster1).sceneItemEnabled, obs.item(CASTER, SOURCES.caster1).sceneItemEnabled, app.last().unsent], [false, true, []]);
+
+  const before = obs.changes.length;
+  await app.send('ask');
+  assert.equal(obs.changes.length, before, 'a second Send changes nothing');
 });

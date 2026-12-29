@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GAMES, table, type MatchState } from '../../../shared/game.ts';
-import { LAYOUTS, SCENES, SCENE_IDS, allowsLayout, layoutFor, tableCamera, type Background, type Caster, type Layout, type ObsStatus, type SceneId, type Show } from '../../../shared/scenes.ts';
+import { LAYOUTS, SCENES, SCENE_IDS, allowsLayout, layoutFor, playerCamera, tableCamera, type Background, type Caster, type Layout, type ObsStatus, type SceneId, type Show } from '../../../shared/scenes.ts';
 import { Backdrop } from '../Background.tsx';
 import { fitPicture } from '../logo.ts';
 import { getObs, saveCameras, sendToObs, showScene, upload } from '../useMatch.ts';
 import { Field, type Match } from './fields.tsx';
 
 /** Stands in for the server's answer when it cannot be reached. */
-const noObs = (problem: string, seq: number): ObsStatus => ({ seq, connected: false, problem, scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false });
+const noObs = (problem: string, seq: number): ObsStatus => ({ seq, connected: false, problem, scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null, player1: null, player2: null }, unsent: [], needsBrowserSource: false, busy: false });
 
 export const checkObs = (m: Match) => getObs().then((r) => m.setObs(r as ObsStatus), (err) => m.setObs(noObs((err as Error).message, m.obs?.seq ?? 0)));
 
@@ -67,6 +67,7 @@ const MINI: Record<Layout, ReactNode> = {
   right: <><i style={{ inset: '0 25% 25% 0' }} /><i className="p" style={{ left: '79%', top: '4%', width: '17%', height: '48%' }} /><i className="a" style={{ left: 0, bottom: 0, width: '32%', height: '10%' }} /><i className="a" style={{ left: '43%', bottom: 0, width: '32%', height: '10%' }} /></>,
   full: <><i style={{ inset: 0 }} /><i className="a" style={{ inset: '91% 0 0' }} /></>,
   sides: <><i style={{ inset: '16.7% 16.7%' }} /><i className="a" style={{ inset: '0 84% 0 0' }} /><i className="a" style={{ inset: '0 0 0 84%' }} /></>,
+  faces: <><i style={{ inset: '16.7% 16.7%' }} /><i style={{ inset: '0 84% 54% 0' }} /><i style={{ inset: '0 0 54% 84%' }} /><i className="a" style={{ inset: '46% 84% 0 0' }} /><i className="a" style={{ inset: '46% 0 0 84%' }} /></>,
 };
 const PARTS: [keyof Show, string][] = [['card', 'Card'], ['logos', 'Logos'], ['roundWins', 'Round wins'], ['eventName', 'Event name']];
 
@@ -89,10 +90,10 @@ function LayoutPanel({ m, s }: { m: Match; s: MatchState }) {
           return <Option key={id} group="layout" on={id === picked} off={!allowed} onPick={() => m.act({ type: 'pickLayout', layout: id })}><span className="mini">{MINI[id]}</span>{LAYOUTS[id].label}<small>{allowed ? LAYOUTS[id].hint : 'Only for two players or two teams'}</small></Option>;
         })}
       </div>
-      {!allowsLayout(layout, sides) && <p className="note warn" role="status">Full camera has no room for {sides} players, so the stream shows <b>Right column</b>.</p>}
+      {!allowsLayout(layout, sides) && <p className="note warn" role="status">{LAYOUTS[layout].label} has no room for {sides} players, so the stream shows <b>{LAYOUTS[layoutFor(layout, sides)].label}</b>.</p>}
       {offline ? (
         <div className="note">
-          <p>Without OBS connected, place the table camera by hand: x {cam.x}, y {cam.y}, {cam.width} × {cam.height}.</p>
+          <p>Without OBS connected, place the table camera by hand: x {cam.x}, y {cam.y}, {cam.width} × {cam.height}.{picked === 'faces' && ([0, 1] as const).map((i) => { const c = playerCamera(i); return ` Player ${i + 1}: x ${c.x}, y ${c.y}, ${c.width} × ${c.height}.`; })}</p>
           {nextLayout !== layout && <button className="btn" onClick={() => m.act({ type: 'applyLayout' })}>Use it without OBS</button>}
         </div>
       ) : <p className="hint">The layout moves the camera, so it needs <b>Send to OBS</b>.</p>}
@@ -126,9 +127,9 @@ function CastersPanel({ m, s }: { m: Match; s: MatchState }) {
   );
 }
 
-const CAMERAS = [['table', 'Table camera'], ['caster1', 'Caster camera 1'], ['caster2', 'Caster camera 2']] as const;
+const CAMERAS = [['table', 'Table camera'], ['caster1', 'Caster camera 1'], ['caster2', 'Caster camera 2'], ['player1', 'Player camera, left'], ['player2', 'Player camera, right']] as const;
 
-function ObsPanel({ m }: { m: Match }) {
+function ObsPanel({ m, s }: { m: Match; s: MatchState }) {
   const { obs } = m;
   const [working, setWorking] = useState<'' | 'check' | 'send'>('');
   const [error, setError] = useState('');
@@ -137,6 +138,7 @@ function ObsPanel({ m }: { m: Match }) {
   if (!obs) return <section className="panel"><h2>OBS</h2><p className="lead" role="status">Checking OBS…</p></section>;
   const sending = working === 'send' || obs.busy;
   const ready = isReady(obs) && !sending;
+  const faces = s.scenes.nextLayout === 'faces';
   const check = async () => { setError(''); setWorking('check'); await checkObs(m); setWorking(''); };
   const send = async (how: 'ask' | 'keep' | 'replace') => {
     setMoved([]); setError(''); setWorking('send');
@@ -172,7 +174,7 @@ function ObsPanel({ m }: { m: Match }) {
           <button className="btn" disabled={sending} onClick={() => send('ask')}>I added it</button>
         </div>
       )}
-      {CAMERAS.map(([key, label]) => {
+      {CAMERAS.filter(([key]) => faces || !key.startsWith('player')).map(([key, label]) => {
         const id = obs.chosen[key];
         return (
           <label key={key} className="field"><span>{label}</span>
@@ -184,6 +186,7 @@ function ObsPanel({ m }: { m: Match }) {
           </label>
         );
       })}
+      {faces && obs.connected && !(obs.chosen.player1 && obs.chosen.player2) && <p className="hint">A player without a camera has an empty space in the panel.</p>}
       {obs.connected && !obs.cameras.length && <p className="hint">The cameras appear here after the first <b>Send to OBS</b>.</p>}
       <div className="send">
         {!sending && isReady(obs) && obs.unsent.length > 0
@@ -304,7 +307,7 @@ export function StreamView({ m, s }: { m: Match; s: MatchState }) {
   return (
     <div className="cols">
       <div><ScenesPanel m={m} s={s} /><LayoutPanel m={m} s={s} /><CastersPanel m={m} s={s} /></div>
-      <div><ObsPanel m={m} /><BackgroundPanel m={m} s={s} /></div>
+      <div><ObsPanel m={m} s={s} /><BackgroundPanel m={m} s={s} /></div>
     </div>
   );
 }

@@ -23,7 +23,7 @@ async function start(offset: number) {
   const act = (...actions: Action[]) => { for (const action of actions) socket.send(JSON.stringify({ type: 'action', action })); };
   const until = async (what: string, ok: () => boolean) => { for (let i = 0; i < 80; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail(`never happened: ${what}`); };
 
-  let obs: ObsStatus = { seq: 0, connected: true, problem: null, scene: 'match', cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false };
+  let obs: ObsStatus = { seq: 0, connected: true, problem: null, scene: 'match', cameras: [], chosen: { table: null, caster1: null, caster2: null, player1: null, player2: null }, unsent: [], needsBrowserSource: false, busy: false };
   /** Every request body the server would get, to check that no name of a player is in it. */
   const sent: string[] = [];
   let lookup = true;

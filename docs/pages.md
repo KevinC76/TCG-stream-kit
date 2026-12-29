@@ -125,10 +125,13 @@ Press **Stream** in the top bar.
 | **Right column** | Player bars at the bottom, card and logos on the right | 2 to 4, or 2 teams |
 | **Full camera** | The camera fills the screen, with a slim bar at the bottom. Keep the cards out of the bottom 172 of 1080 pixels | 2, or 2 teams |
 | **Two sides** | Players in tall panels on the left and right, the camera in the middle | 2 to 4, or 2 teams |
+| **Player cameras** | The same as Two sides, with a camera on each player's face instead of the main card | 2, or 2 teams |
 
 A layout moves the camera, so it goes on stream together with the camera when you press **Send to OBS**. With 3 or 4 separate players, **Full camera** has no room and the stream shows **Right column**.
 
-In **Full camera** and **Two sides** the spotlight card lies over the table, so it is only there while it is face up.
+For **Player cameras**, choose the left and the right camera under **OBS**, then press **Send to OBS**. The table and the two players each need a camera of their own. With 3 or 4 players the stream shows Two sides.
+
+In **Full camera**, **Two sides** and **Player cameras** the spotlight card lies over the table, so it is only there while it is face up.
 
 **Show on stream** turns the timer, card, logos, round wins and event name on or off, at once. The rest closes the gap. In **Right column** with both the card and the logos off, the bars use the full width and the camera moves to the middle. With OBS connected that happens by itself, after the first **Send to OBS**.
 
@@ -225,7 +228,7 @@ Players can only change the score. Everything else needs the operator PIN.
 
 The picture for OBS. **Connect OBS** adds it for you, so you normally never open it yourself. The background is transparent and the table camera shows through.
 
-It has three layouts, chosen in the [Stream view](#stream-view). The first one, **Right column**, has:
+It has four layouts, chosen in the [Stream view](#stream-view). The first one, **Right column**, has:
 
 - **Bottom left, 3/4 of the width:** names, main cards, scores, game wins, round wins, timer, event and round.
 - **Right:** the spotlight card, with your logos below it.

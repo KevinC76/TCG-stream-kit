@@ -17,12 +17,13 @@ export const LAYOUTS = {
   right: { label: 'Right column', hint: 'Card and logos beside the table' },
   full: { label: 'Full camera', hint: 'Slim bar at the bottom' },
   sides: { label: 'Two sides', hint: 'Players left and right' },
+  faces: { label: 'Player cameras', hint: 'Players’ faces left and right' },
 } as const;
 export type Layout = keyof typeof LAYOUTS;
 
-/** Four corner panels would hide the table when the camera fills the screen. */
-export const allowsLayout = (layout: Layout, sides: number) => layout !== 'full' || sides <= 2;
-export const layoutFor = (layout: Layout, sides: number): Layout => (allowsLayout(layout, sides) ? layout : 'right');
+/** Four corner panels would hide the table when the camera fills the screen, and there are two player cameras. */
+export const allowsLayout = (layout: Layout, sides: number) => (layout !== 'full' && layout !== 'faces') || sides <= 2;
+export const layoutFor = (layout: Layout, sides: number): Layout => (allowsLayout(layout, sides) ? layout : layout === 'faces' ? 'sides' : 'right');
 
 export type Background =
   /** The built-in look of the active game. */
@@ -76,11 +77,14 @@ export interface Rect { x: number; y: number; width: number; height: number }
 export function tableCamera(layout: Layout, sides: number, show: Pick<Show, 'card' | 'logos'>): Rect {
   const l = layoutFor(layout, sides);
   if (l === 'full') return { x: 0, y: 0, width: 1920, height: 1080 };
-  if (l === 'sides') return { x: 320, y: 180, width: 1280, height: 720 };
+  if (l === 'sides' || l === 'faces') return { x: 320, y: 180, width: 1280, height: 720 };
   // Without card and logos there is no right column, so the camera moves to the middle.
   const x = show.card || show.logos ? 0 : 240;
   return sides > 2 ? { x, y: 237, width: 1440, height: 594 } : { x, y: 0, width: 1440, height: 810 };
 }
+
+/** Place of a player's face in Player cameras. Must match the hole in the panel of the overlay. */
+export const playerCamera = (side: 0 | 1): Rect => ({ x: side === 0 ? 0 : 1600, y: 0, width: 320, height: 500 });
 
 export function casterCamera(index: 0 | 1, count: 1 | 2): Rect {
   if (count === 1) return { x: 256, y: 144, width: 1408, height: 792 };
@@ -97,7 +101,8 @@ export interface ObsStatus {
   /** The app's scene that is live, or null when it is one of the user's own. */
   scene: SceneId | null;
   cameras: { id: string; name: string }[];
-  chosen: { table: string | null; caster1: string | null; caster2: string | null };
+  /** player1 is on the left. */
+  chosen: { table: string | null; caster1: string | null; caster2: string | null; player1: string | null; player2: string | null };
   /** Changes that OBS does not have yet, one line each. Empty = up to date. */
   unsent: string[];
   /** On a Mac the first Browser source must be added by hand, because OBS crashes when a script does it. */
