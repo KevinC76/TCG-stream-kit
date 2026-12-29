@@ -1,5 +1,6 @@
 /** Match state and the rules for changing it. Shared by the server, web and tests. */
 import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
+import { newScenes, reduceScenes, restoreScenes, type ObsStatus, type SceneAction, type Scenes } from './scenes.ts';
 import { newTimer, reduceTimer, restoreTimer, timerFor, type Timer, type TimerAction } from './timer.ts';
 
 /** target = the score counts up to a number that wins the game. hold = holding + or − changes the score by 5. note = explains the number on the overlay. */
@@ -75,6 +76,8 @@ export interface MatchState {
   waiting: { on: boolean; title: string };
   /** Not part of Undo: taking back a score must not turn back the clock. */
   timer: Timer;
+  /** Layout, casters and backgrounds. */
+  scenes: Scenes;
 }
 
 export type Action =
@@ -101,7 +104,8 @@ export type Action =
   | { type: 'waiting'; on?: boolean; title?: string }
   | { type: 'addLogo'; url: string }
   | { type: 'removeLogo'; url: string }
-  | TimerAction;
+  | TimerAction
+  | SceneAction;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const isInt = (v: unknown): v is number => Number.isInteger(v);
@@ -140,6 +144,7 @@ export function initialState(): MatchState {
     logos: [],
     waiting: { on: false, title: WAITING_TITLES[0] },
     timer: newTimer(FORMATS.riftbound[0].minutes),
+    scenes: newScenes(),
   };
 }
 
@@ -190,6 +195,7 @@ export function restore(saved: any): MatchState {
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: mode === 'show' ? 'show' : 'back' },
     waiting: { on: saved.waiting?.on === true, title: text(saved.waiting?.title, 60) ?? base.waiting.title },
     timer: saved.timer ? restoreTimer(saved.timer) : timerFor(base.timer, formatOf(saved.game, boards[saved.game as GameId].format).minutes),
+    scenes: restoreScenes(saved.scenes, localUrl),
   };
 }
 
@@ -323,6 +329,10 @@ export function reduce(s: MatchState, a: Action, now = Date.now()): MatchState {
     }
     case 'removeLogo':
       return s.logos.includes(a.url) ? { ...s, logos: s.logos.filter((u) => u !== a.url) } : s;
+    case 'pickLayout': case 'applyLayout': case 'show': case 'caster': case 'casterCameras': case 'background': {
+      const scenes = reduceScenes(s.scenes, a, localUrl);
+      return scenes === s.scenes ? s : { ...s, scenes };
+    }
     case 'timer': {
       const timer = reduceTimer(s.timer, a, now);
       return timer === s.timer ? s : { ...s, timer };
@@ -340,4 +350,5 @@ export type ServerMessage =
   | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string; /** Server time in ms, for the timer. */ now: number; /** Hero video per seat for the active game. */ motions: (Motion | null)[] }
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
+  | { type: 'obs'; status: ObsStatus }
   | { type: 'heartbeat' };
