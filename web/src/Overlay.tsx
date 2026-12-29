@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { GAMES, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { GAMES, isBigScore, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { Clock } from './Clock.tsx';
 import { useMatch } from './useMatch.ts';
 import { WaitingScreen } from './Waiting.tsx';
 
@@ -17,7 +18,7 @@ export function useStage() {
 }
 
 /** Adds up quick changes: three −1 taps show as −3. */
-function Counter({ value, scope }: { value: number; scope: string }) {
+function Counter({ value, scope, big }: { value: number; scope: string; big: boolean }) {
   const last = useRef({ value, scope });
   const [delta, setDelta] = useState(0);
   const [beat, setBeat] = useState(0);
@@ -29,7 +30,7 @@ function Counter({ value, scope }: { value: number; scope: string }) {
   }, [value, scope]);
   useEffect(() => { if (!beat) return; const t = setTimeout(() => setDelta(0), 1600); return () => clearTimeout(t); }, [beat]);
   return (
-    <div className={`ov-score ${value > 99 ? 'wide' : ''}`}>
+    <div className={`ov-score ${big ? 'big' : value > 99 ? 'wide' : ''}`}>
       <span key={beat} className={beat ? 'hit' : ''}>{value}</span>
       {delta !== 0 && <em className={delta > 0 ? 'up' : 'down'}>{delta > 0 ? `+${delta}` : `−${-delta}`}</em>}
     </div>
@@ -114,7 +115,7 @@ function Player({ state, side }: { state: MatchState; side: number }) {
           {seats.length === 1 && <span>{board.characters[seats[0]]?.name ?? ''}</span>}
         </div>
         {multi && state.roundWins[side] > 0 && <b className="ov-wins">{state.roundWins[side]}<small>win</small></b>}
-        <Counter value={board.scores[side]} scope={[state.game, board.format, ...names, state.gameWins, state.roundWins].join('|')} />
+        <Counter big={isBigScore(state.game)} value={board.scores[side]} scope={[state.game, board.format, ...names, state.gameWins, state.roundWins].join('|')} />
       </div>
     </section>
   );
@@ -141,7 +142,7 @@ const Logos = ({ urls }: { urls: string[] }) => urls.length === 0 ? null : (
 );
 
 export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) {
-  const { state, library, motions } = useMatch();
+  const { state, library, motions, skew } = useMatch();
   const stage = useStage();
   if (!state) return null; // never show an error message on stream
   const g = GAMES[state.game];
@@ -155,6 +156,7 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
           {Array.from({ length: sides }, (_, i) => <Player key={`${state.game}-${format.id}-${i}`} state={state} side={i} />)}
           <section className="ov-mid">
             <p>{state.eventName || g.label}</p>
+            <Clock timer={state.timer} skew={skew} />
             {duel ? (
               <>
                 <div className="ov-games"><Pips won={state.gameWins[0]} of={board.winsNeeded} /><span>{state.roundLabel || 'Game'}</span><Pips won={state.gameWins[1]} of={board.winsNeeded} /></div>
@@ -169,7 +171,7 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
         {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
         {show !== 'spotlight' && <Logos urls={state.logos} />}
       </aside>
-      {show === 'all' && state.waiting.on && <WaitingScreen state={state} motions={motions} />}
+      {show === 'all' && state.waiting.on && <WaitingScreen state={state} motions={motions} skew={skew} />}
     </div>
     </Library.Provider>
   );

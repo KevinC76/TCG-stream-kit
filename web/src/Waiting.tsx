@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { GAMES, table, type CardRef, type GameId, type MatchState, type Motion } from '../../shared/game.ts';
 import { Back, Library, Picture, Pips, useBack, useStage } from './Overlay.tsx';
+import { Clock } from './Clock.tsx';
 import { useMatch } from './useMatch.ts';
 
 /** Fills the space and keeps the hero in the middle, without leaving an empty edge. */
@@ -32,7 +33,7 @@ function Hero({ card, game, video }: { card: CardRef | null; game: GameId; video
   );
 }
 
-export function WaitingScreen({ state, motions }: { state: MatchState; motions: (Motion | null)[] }) {
+export function WaitingScreen({ state, motions, skew }: { state: MatchState; motions: (Motion | null)[]; skew: number }) {
   const { board, format, sides, seatsOf } = table(state);
   const g = GAMES[state.game];
   return (
@@ -54,7 +55,9 @@ export function WaitingScreen({ state, motions }: { state: MatchState; motions: 
       </div>
       <header>
         <p>{state.eventName || g.label}</p>
-        {state.waiting.title && <h1>{state.waiting.title}</h1>}
+        {state.timer.enabled
+          ? <div className="wt-timed">{state.waiting.title && <h1>{state.waiting.title}</h1>}<Clock timer={state.timer} skew={skew} /></div>
+          : state.waiting.title && <h1>{state.waiting.title}</h1>}
         <p className="wt-round">{[state.roundLabel, format.label.replace(/ \(.*\)$/, '')].filter(Boolean).join(' · ')}</p>
       </header>
       {state.logos.length > 0 && <footer>{state.logos.map((url) => <div key={url}><Picture src={url} /></div>)}</footer>}
@@ -64,8 +67,8 @@ export function WaitingScreen({ state, motions }: { state: MatchState; motions: 
 
 /** The same screen on its own page, for a separate OBS scene. */
 export function Waiting() {
-  const { state, library, motions } = useMatch();
+  const { state, library, motions, skew } = useMatch();
   const stage = useStage();
   if (!state) return null;
-  return <Library.Provider value={library}><div className="ov" data-game={state.game} style={stage}><WaitingScreen state={state} motions={motions} /></div></Library.Provider>;
+  return <Library.Provider value={library}><div className="ov" data-game={state.game} style={stage}><WaitingScreen state={state} motions={motions} skew={skew} /></div></Library.Provider>;
 }
