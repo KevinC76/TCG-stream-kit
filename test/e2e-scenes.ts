@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import type { Page, WebSocketRoute } from 'playwright';
 import type { Action, MatchState } from '../shared/game.ts';
-import { casterCamera, layoutFor, tableCamera, type Layout, type ObsStatus, type Rect } from '../shared/scenes.ts';
+import { casterCamera, layoutFor, playerCamera, tableCamera, type Layout, type ObsStatus, type Rect } from '../shared/scenes.ts';
 import { PIN, png, startKit, step } from './e2e-kit.ts';
 
 const kit = await startKit(1);
@@ -18,7 +18,7 @@ await new Promise((r) => { socket.onopen = r; });
 socket.send(JSON.stringify({ type: 'auth', pin: PIN }));
 const act = (...actions: Action[]) => { for (const action of actions) socket.send(JSON.stringify({ type: 'action', action })); };
 
-let obs: ObsStatus = { seq: 0, connected: false, problem: 'OBS is closed.', scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false };
+let obs: ObsStatus = { seq: 0, connected: false, problem: 'OBS is closed.', scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null, player1: null, player2: null }, unsent: [], needsBrowserSource: false, busy: false };
 const calls: string[] = [];
 const sockets = new Set<WebSocketRoute>();
 /** What the server does when something changes in OBS. */
@@ -26,7 +26,7 @@ const push = (change: Partial<ObsStatus>) => { obs = { ...obs, ...change }; for 
 let answerSend = async (_moved: string): Promise<{ status?: number; json: object }> => ({ json: obs });
 let picture = '';
 const standIn = async (p: Page) => {
-  await p.routeWebSocket(/\/ws$/, (ws) => {
+  await p.routeWebSocket(/\/ws\?/, (ws) => {
     // The real server says that OBS is off, which would overwrite the stand-in.
     ws.connectToServer().onMessage((m) => { if (JSON.parse(String(m)).type !== 'obs') ws.send(m); });
     sockets.add(ws);
@@ -65,7 +65,9 @@ try {
     fetch(`${base}/api/upload`, { method: 'POST', body: file, headers: { 'x-pin': PIN } }).then((r) => r.json()),
   ]);
   picture = uploaded.url;
-  const shown = (layout: Layout) => overlay.locator(`.ov[data-layout=${layout}]`).waitFor();
+  /** Player cameras is Two sides with a hole in each panel. */
+  const look = (layout: Layout) => (layout === 'faces' ? '[data-layout=sides].faces' : `[data-layout=${layout}]:not(.faces)`);
+  const shown = (layout: Layout) => overlay.locator(`.ov${look(layout)}`).waitFor();
 
   await signIn(op);
   await op.locator('.live', { hasText: 'OBS not connected' }).waitFor();
@@ -91,7 +93,7 @@ try {
   step('without OBS: the steps to connect, and a layout can still be used');
 
   const cameras = [{ id: 'a', name: 'Webcam A' }, { id: 'b', name: 'Webcam B' }];
-  obs = { ...obs, connected: true, problem: null, needsBrowserSource: true, cameras, chosen: { table: 'a', caster1: null, caster2: null } };
+  obs = { ...obs, connected: true, problem: null, needsBrowserSource: true, cameras, chosen: { table: 'a', caster1: null, caster2: null, player1: null, player2: null } };
   await op.getByRole('button', { name: 'Try again' }).click();
   await op.getByText('only the first time on a Mac').waitFor();
   await op.locator('.live', { hasText: 'one step left' }).waitFor();
@@ -141,7 +143,7 @@ try {
   await overlay.locator('.wt').waitFor({ state: 'detached' });
   await op.getByLabel('Caster camera 2').selectOption({ label: 'Webcam B' });
   await op.getByText('Caster camera 2: Webcam B').waitFor();
-  assert.equal(calls.at(-1), '/cameras {"table":"a","caster1":null,"caster2":"b"}');
+  assert.equal(calls.at(-1), '/cameras {"table":"a","caster1":null,"caster2":"b","player1":null,"player2":null}');
   step('scenes: switching, an error, a scene of your own, the waiting screen, and the cameras');
 
   // Everything the overlay draws must stay on the canvas and out of the camera picture.
@@ -150,17 +152,24 @@ try {
   for (const [game, format, sides] of [['riftbound', 'match', 2], ['riftbound', '2v2', 2], ['yugioh', 'advanced', 2], ['mtg', 'commander', 4], ['riftbound', 'skirmish', 3], ['riftbound', 'war', 4]] as const) {
     act({ type: 'setGame', game }, { type: 'setFormat', format }, ...long.map((name, seat) => ({ type: 'setName', seat, name }) as const));
     if (game === 'yugioh') act({ type: 'setScore', game, side: 0, value: 12500 });
-    for (const picked of ['right', 'full', 'sides'] as const) {
+    for (const picked of ['right', 'full', 'sides', 'faces'] as const) {
       act({ type: 'pickLayout', layout: picked }, { type: 'applyLayout' });
       const layout = layoutFor(picked, sides);
       const where = `${game} ${format} ${picked}`;
-      await overlay.locator(`.ov[data-game=${game}][data-layout=${layout}] .side-${sides - 1}`).waitFor();
+      await overlay.locator(`.ov[data-game=${game}]${look(layout)} .side-${sides - 1}`).waitFor();
       await overlay.locator(`.side-${sides}`).waitFor({ state: 'detached' });
       const camera = tableCamera(picked, sides, state.scenes.show);
+      const faces = layout === 'faces' ? [playerCamera(0), playerCamera(1)] : [];
       const parts = await boxes(overlay, '.ov-plate, .ov-score, .ov-mid, .ov-field, .ov-portrait > div');
       for (const b of parts) {
         assert.ok(b.x > -1 && b.y > -1 && b.x + b.width < 1921 && b.y + b.height < 1081, `${where}: something is off the canvas ${JSON.stringify(b)}`);
         if (layout !== 'full') assert.ok(!covers(b, camera), `${where}: something covers the camera ${JSON.stringify(b)}`);
+        for (const face of faces) assert.ok(!covers(b, face), `${where}: something covers a face ${JSON.stringify(b)}`);
+      }
+      if (faces.length) for (const side of [0, 1]) {
+        const [hole, plate] = [(await boxes(overlay, `.side-${side} .ov-portraits`))[0], await boxes(overlay, `.side-${side} :is(.ov-plate, .ov-fields)`)];
+        assert.deepEqual([hole.x, hole.y, hole.width, hole.height], [faces[side].x, 0, 320, 500], where);
+        assert.equal(Math.round(Math.max(...plate.map((b) => b.y + b.height))), 1080, `${where}: the panel ends above the bottom`);
       }
       const [mid] = await boxes(overlay, '.ov-mid');
       for (const b of await boxes(overlay, '.ov-plate, .ov-field')) assert.ok(!covers(b, mid), `${where}: the middle box covers a player`);
@@ -173,11 +182,11 @@ try {
   act({ type: 'pickLayout', layout: 'full' }, { type: 'applyLayout' });
   await op.getByText('Full camera has no room for 4 players').waitFor();
   assert.ok(await layoutRadio('Full camera').isDisabled());
-  step('three layouts with 2, 3 and 4 players, teams and long names: nothing covers the camera');
+  step('four layouts with 2, 3 and 4 players, teams and long names: nothing covers the camera');
 
   act({ type: 'setGame', game: 'pokemon' }, { type: 'addLogo', url: picture });
   const toggle = (name: string) => op.getByRole('switch', { name }).click();
-  for (const layout of ['right', 'full', 'sides'] as const) {
+  for (const layout of ['right', 'full', 'sides', 'faces'] as const) {
     act({ type: 'pickLayout', layout }, { type: 'applyLayout' });
     await shown(layout);
     const wins = layout === 'right' ? '.ov-rounds' : '.ov-player .ov-wins';

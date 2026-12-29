@@ -59,7 +59,7 @@ const allowance = (burst: number, rate: number) => {
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 /** Without `obs` nothing ever connects to OBS, so a test cannot reach the real one by accident. */
-export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string; obs?: Target | null; obsRetryMs?: number }) {
+export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string; obs?: Target | null; obsRetryMs?: number; obsPageMs?: number }) {
   // A browser keeps spare connections open. Without this the old server would live on after a restart, and answer on them.
   const app = Fastify({ forceCloseConnections: true, bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
   const connections = new Map<string, number>();
@@ -119,7 +119,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     }, Math.max(0, sentAt + SEND_MS - Date.now()));
   };
   store.onChange(broadcast);
-  const obs = new Obs(store, { target: opts.obs ?? null, base: `http://localhost:${opts.port}`, dir: opts.dataDir, retryMs: opts.obsRetryMs },
+  /** The pages that OBS itself has open. */
+  const inObs = new Map<WebSocket, string>();
+  const obs = new Obs(store, { target: opts.obs ?? null, base: `http://localhost:${opts.port}`, dir: opts.dataDir, retryMs: opts.obsRetryMs, pageMs: opts.obsPageMs, pages: () => new Set(inObs.values()) },
     (status) => { for (const ws of operators) send(ws, { type: 'obs', status }); });
 
   const alive = new WeakSet<WebSocket>();
@@ -159,7 +161,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     clients.add(ws);
     alive.add(ws);
     ws.on('pong', () => alive.add(ws));
-    const left = () => { clients.delete(ws); operators.delete(ws); };
+    const { page } = req.query as { page?: unknown };
+    if (typeof page === 'string' && page.length < 100 && isLocal(req.ip) && /\bOBS\//.test(req.headers['user-agent'] ?? '')) inObs.set(ws, page);
+    const left = () => { clients.delete(ws); operators.delete(ws); inObs.delete(ws); };
     ws.on('close', left);
     ws.on('error', left);
     ws.on('message', (raw) => {

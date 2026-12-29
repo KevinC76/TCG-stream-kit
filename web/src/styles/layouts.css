@@ -127,6 +127,14 @@
 [data-layout='sides'].multi .ov-field p { font-size: 21px; padding: 0 8px; white-space: nowrap; text-overflow: ellipsis; display: block; }
 [data-layout='sides'].multi.n3 .ov-player.side-0 { height: 100%; }
 
+/* ---------- Player cameras ---------- */
+/* Two sides with a hole of 320x500 at the top of each panel: playerCamera() in shared/scenes.ts. The rest of the panel is filled. */
+.faces .ov-player { background: none; }
+.faces .ov-portraits { flex: none; height: 500px; background: none; }
+.faces .ov-player .ov-plate { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: stretch; background: var(--ink); }
+.faces .ov-player .ov-id { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.faces .ov-player .ov-fields { background: var(--ink); }
+
 /* Face-down battlefields and main cards show the card back at the size the layout has room for. */
 .ov-field.empty { height: auto; }
 .ov-field:not(.empty) .ov-back { flex: 1; min-height: 0; aspect-ratio: auto; }

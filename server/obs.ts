@@ -10,11 +10,12 @@ import { join } from 'node:path';
 import { readJson, writeAtomic } from './files.ts';
 import type { Store } from './store.ts';
 import { table, type MatchState } from '../shared/game.ts';
-import { LAYOUTS, MULTI_SCENE, SCENES, SCENE_IDS, casterCamera, tableCamera, type Layout, type ObsStatus, type Rect, type SceneId } from '../shared/scenes.ts';
+import { LAYOUTS, MULTI_SCENE, SCENES, SCENE_IDS, casterCamera, playerCamera, tableCamera, type Layout, type ObsStatus, type Rect, type SceneId } from '../shared/scenes.ts';
 
 export const SOURCES = {
   background: 'TCG Background', camera: 'TCG Table Camera', overlay: 'TCG Overlay',
   casterBackground: 'TCG Caster Background', caster1: 'TCG Caster Camera 1', caster2: 'TCG Caster Camera 2', caster: 'TCG Caster Page',
+  player1: 'TCG Player Camera 1', player2: 'TCG Player Camera 2',
   waiting: 'TCG Waiting Page', metagame: 'TCG Metagame Page', bracket: 'TCG Top Cut Page',
   /** Made by versions without background pages. It stays where it is, under the background page. */
   backdrop: 'TCG Backdrop',
@@ -24,7 +25,11 @@ const PATHS: Record<string, string> = {
   [SOURCES.casterBackground]: '/background/caster', [SOURCES.caster]: '/caster', [SOURCES.waiting]: '/waiting',
   [SOURCES.metagame]: '/metagame', [SOURCES.bracket]: '/bracket',
 };
-const CAMERAS = [SOURCES.camera, SOURCES.caster1, SOURCES.caster2];
+/** The first one with a camera owns it: Windows cannot open one camera twice, so other places use the same source. */
+const ROLES = { table: SOURCES.camera, caster1: SOURCES.caster1, caster2: SOURCES.caster2, player1: SOURCES.player1, player2: SOURCES.player2 };
+type Role = keyof typeof ROLES;
+const CAMERAS = Object.values(ROLES);
+const roleOf = (source: string) => (Object.keys(ROLES) as Role[]).find((r) => ROLES[r] === source)!;
 
 type Data = Record<string, any>;
 export type Call = (requestType: string, requestData?: Data) => Promise<Data>;
@@ -115,7 +120,7 @@ const memoryFile = (dir: string) => join(dir, 'obs.json');
 /** Read again for every use: "Connect OBS" is another process that writes the same file. */
 export function loadMemory(dir: string): Memory {
   const m = readJson<Data>(memoryFile(dir), {});
-  const choice = (v: any): Choice => ({ table: cameraId(v?.table) ?? null, caster1: cameraId(v?.caster1) ?? null, caster2: cameraId(v?.caster2) ?? null });
+  const choice = (v: any): Choice => ({ table: cameraId(v?.table) ?? null, caster1: cameraId(v?.caster1) ?? null, caster2: cameraId(v?.caster2) ?? null, player1: cameraId(v?.player1) ?? null, player2: cameraId(v?.player2) ?? null });
   return {
     chosen: choice(m.chosen), sent: choice(m.sent),
     canvas: m.canvas?.width > 0 && m.canvas?.height > 0 ? m.canvas : null,
@@ -199,24 +204,25 @@ export async function listCameras(call: Call, snap: Snapshot): Promise<ObsStatus
 
 export interface Goal { layout: Layout; show: { card: boolean; logos: boolean }; casterCameras: 1 | 2; cameras: Choice; base: string }
 /** rect: 'page' fills the canvas, null means the source is not used in this scene. */
-interface Want { source: string; rect: Rect | 'page' | null }
+interface Want { source: string; rect: Rect | 'page' | null; /** Belongs to another scene, so the user may have put it here. */ guest?: boolean }
 
 /** Bottom to top. The match scenes share the camera and both pages. */
 function design(goal: Goal): [string, Want[]][] {
+  const owner = (id: string | null): string | null => (id === null ? null : ROLES[(Object.keys(ROLES) as Role[]).find((r) => goal.cameras[r] === id)!]);
+  const faces = goal.layout === 'faces' ? [owner(goal.cameras.player1), owner(goal.cameras.player2)] : [];
   const match = (sides: number): Want[] => [
     { source: SOURCES.background, rect: 'page' },
     { source: SOURCES.camera, rect: tableCamera(goal.layout, sides, goal.show) },
+    ...(sides > 2 ? [] : CAMERAS.slice(1).map((source): Want => { const i = faces.indexOf(source); return { source, rect: i < 0 ? null : playerCamera(i as 0 | 1), guest: source === SOURCES.caster1 || source === SOURCES.caster2 }; })),
     { source: SOURCES.overlay, rect: 'page' },
   ];
-  const { table: tableId, ...casters } = goal.cameras;
-  // Windows cannot open one camera twice, so a caster camera that is also the table camera uses the same source.
-  const slots = [casters.caster1, casters.caster2].slice(0, goal.casterCameras).map((id, i) => (id === null ? null : id === tableId ? SOURCES.camera : CAMERAS[i + 1]));
+  const slots = [goal.cameras.caster1, goal.cameras.caster2].slice(0, goal.casterCameras).map(owner);
   return [
     [SCENES.match.obs, match(2)],
     [MULTI_SCENE, match(3)],
     [SCENES.caster.obs, [
       { source: SOURCES.casterBackground, rect: 'page' },
-      ...CAMERAS.map((source): Want => { const i = slots.indexOf(source); return { source, rect: i < 0 ? null : casterCamera(i as 0 | 1, goal.casterCameras) }; }),
+      ...CAMERAS.slice(0, 3).map((source): Want => { const i = slots.indexOf(source); return { source, rect: i < 0 ? null : casterCamera(i as 0 | 1, goal.casterCameras) }; }),
       { source: SOURCES.caster, rect: 'page' },
     ]],
     ...(['waiting', 'metagame', 'bracket'] as const).map((id): [string, Want[]] => [SCENES[id].obs, [{ source: SOURCES[id], rect: 'page' }]]),
@@ -239,6 +245,7 @@ const near = (now: Data, set: Data) => Object.entries(set).every(([k, v]) => now
 /** Without a record (made by an older version, or the data folder is gone): every place the app could have used. */
 function usualPlaces(scene: string, source: string, snap: Snapshot): Data[] {
   if (source in PATHS) return [transform('page', snap)];
+  if (scene !== SCENES.caster.obs && source !== SOURCES.camera) return [playerCamera(0), playerCamera(1)].map((r) => transform(r, snap));
   if (scene === SCENES.caster.obs) return [casterCamera(0, 1), casterCamera(0, 2), casterCamera(1, 2)].map((r) => transform(r, snap));
   const rects = (Object.keys(LAYOUTS) as Layout[]).flatMap((l) => [true, false].map((on) => tableCamera(l, scene === MULTI_SCENE ? 3 : 2, { card: on, logos: on })));
   // Before the backdrop existed, the camera filled the screen.
@@ -248,7 +255,7 @@ function usualPlaces(scene: string, source: string, snap: Snapshot): Data[] {
 
 /** what = for an error ("Could not <what>"). line = for the list of unsent changes; '' when another line covers it. */
 interface Step { what: string; line: string; run: () => Promise<unknown> }
-export interface Plan { build: Step[]; move: Step[]; /** Caster cameras that are hidden now. */ show: Step[]; moved: { name: string; keep: () => void; replace: Step }[]; settle: () => void; added: string[] }
+export interface Plan { build: Step[]; move: Step[]; /** Caster and player cameras that are hidden now. */ show: (Step & { scene: string })[]; moved: { name: string; keep: () => void; replace: Step }[]; settle: () => void; added: string[] }
 
 /** Compares OBS with the goal. Nothing changes until the steps run. No steps = up to date. */
 export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Plan {
@@ -267,7 +274,7 @@ export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Pl
   const camera = (source: string): string => {
     if (source === SOURCES.camera) return tableId ?? '';
     const used = scenes.some(([, wants]) => wants.some((w) => w.source === source && w.rect));
-    return used ? goal.cameras[source === SOURCES.caster1 ? 'caster1' : 'caster2'] ?? '' : '';
+    return used ? goal.cameras[roleOf(source)] ?? '' : '';
   };
   const cameraSettings = (id: string, name?: string): Data => ({ [snap.device]: id, ...(snap.device === 'device' && name && { device_name: name }) });
 
@@ -283,7 +290,7 @@ export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Pl
   for (const [scene, wants] of scenes) {
     const items = snap.scenes.get(scene);
     if (!items) result.build.push({ what: `add the scene "${scene}"`, line: `Scene "${scene}" is not in OBS yet`, run: async () => { await call('CreateScene', { sceneName: scene }); result.added.push(scene); } });
-    for (const { source, rect } of wants) {
+    for (const { source, rect, guest } of wants) {
       const key = `${scene} > ${source}`;
       const isPage = source in PATHS;
       if (snap.grouped.has(key) || (isPage && snap.needsBrowserSource)) continue;
@@ -299,6 +306,7 @@ export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Pl
       }
       const enable = (sceneItemId: number, sceneItemEnabled: boolean) => call('SetSceneItemEnabled', { sceneName: scene, sceneItemId, sceneItemEnabled });
       if (!rect) {
+        if (guest && !record) continue;
         if (item?.sceneItemEnabled !== false && item) result.move.push({ what: `hide "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(item.sceneItemId, false) });
         continue;
       }
@@ -338,8 +346,8 @@ export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Pl
         else if (record ? near(now, record.set) : usualPlaces(scene, source, snap).some((p) => near(now, p))) result.move.push(place);
         else if (!(record?.kept && near(now, record.kept.at) && near(target, record.kept.want)))
           result.moved.push({ name: `"${source}" in "${scene}"`, replace: place, keep: () => { placed[key] = { set: record?.set ?? target, kept: { at: Object.fromEntries(Object.keys(target).map((k) => [k, now[k]])), want: target } }; } });
-        // Only the caster cameras are switched on and off by the app. A page the user hid stays hidden.
-        if (!isPage && scene === SCENES.caster.obs && item.sceneItemEnabled === false) result.show.push({ what: `show "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(id, true) });
+        // Only the caster and player cameras are switched on and off by the app. What else the user hid stays hidden.
+        if (!isPage && (scene === SCENES.caster.obs || source !== SOURCES.camera) && item.sceneItemEnabled === false) result.show.push({ scene, what: `show "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(id, true) });
       }
     }
   }
@@ -364,7 +372,7 @@ export async function carryOut(p: Plan, moved: 'keep' | 'replace') {
   p.settle();
 }
 
-const count = (c: Choice): 1 | 2 => (c.caster2 === null ? 1 : 2);
+const count = (c: Pick<Choice, 'caster2'>): 1 | 2 => (c.caster2 === null ? 1 : 2);
 export const goalOf = (s: MatchState, base: string, cameras: Choice, next = false): Goal => ({
   layout: next ? s.scenes.nextLayout : s.scenes.layout, show: s.scenes.show, casterCameras: next ? count(cameras) : s.scenes.casterCameras, cameras, base,
 });
@@ -373,6 +381,7 @@ const sceneId = (name: string): SceneId | null => (name === MULTI_SCENE ? 'match
 
 /** Scenes (4), inputs (8) and scene collections (2). Not item positions: those fire many times a second while dragging. */
 const EVENTS = 2 | 4 | 8;
+const PAGE_MS = 6000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 const PROBLEMS = {
@@ -401,9 +410,10 @@ export class Obs {
   /** The last scene change that OBS reported, and how many there were. */
   private live = '';
   private liveChanges = 0;
-  private look: { camera: string; casterCameras: number; multi: boolean };
+  private look: { camera: string; casterCameras: number; multi: boolean; faces: boolean };
+  private pageCheck: ReturnType<typeof setTimeout> | undefined;
   private store: Store;
-  private opts: { target: Target | null; base: string; dir: string; retryMs?: number };
+  private opts: { target: Target | null; base: string; dir: string; retryMs?: number; pageMs?: number; /** Paths of our pages that OBS has open now. */ pages: () => Set<string> };
   private onStatus: (s: ObsStatus) => void;
 
   constructor(store: Store, opts: Obs['opts'], onStatus: (s: ObsStatus) => void) {
@@ -417,7 +427,7 @@ export class Obs {
     void this.open();
   }
 
-  stop() { this.stopped = true; clearTimeout(this.retry); clearTimeout(this.reread); this.connection?.close(); }
+  stop() { this.stopped = true; clearTimeout(this.retry); clearTimeout(this.reread); clearTimeout(this.pageCheck); this.connection?.close(); }
 
   /** Somebody is looking at the OBS panel: do not make them wait for the next try. */
   async fresh(): Promise<ObsStatus> {
@@ -448,6 +458,7 @@ export class Obs {
       this.delay = this.opts.retryMs ?? RETRY_MS;
       // OBS answers "not ready" while it is still loading its scenes.
       void this.enqueue(() => this.refresh(true)).catch(() => this.rereadSoon(2000));
+      this.checkPagesSoon();
     } catch (err) {
       this.offline(err instanceof ObsError && err.why === 'password' ? PROBLEMS.password : PROBLEMS.closed);
       this.later();
@@ -475,6 +486,29 @@ export class Obs {
     clearTimeout(this.reread);
     this.reread = setTimeout(() => { if (this.connection) void this.enqueue(() => this.refresh(true)).catch(() => this.rereadSoon(5000)); }, ms);
     this.reread.unref();
+  }
+
+  /**
+   * OBS that was open before this server shows an error page, and never tries the address again.
+   * A page that is only reconnecting is back within this time, so it is not disturbed.
+   */
+  private checkPagesSoon() {
+    clearTimeout(this.pageCheck);
+    if (this.stopped) return;
+    this.pageCheck = setTimeout(() => { if (this.connection) void this.enqueue(() => this.reloadLostPages()).catch(() => {}); }, this.opts.pageMs ?? PAGE_MS);
+    this.pageCheck.unref();
+  }
+  private async reloadLostPages() {
+    const { inputs, settings } = await inspect(this.call);
+    for (const [inputName, path] of Object.entries(PATHS)) {
+      const s = settings.get(inputName);
+      // One with another address waits for the next Send.
+      if (!inputs.get(inputName)?.startsWith('browser_source') || s?.url !== this.opts.base + path || this.opts.pages().has(path)) continue;
+      // OBS closes these while their scene is off the screen, and loads them again by itself.
+      if (s.shutdown && !(await this.call('GetSourceActive', { sourceName: inputName })).videoShowing) continue;
+      await this.call('PressInputPropertiesButton', { inputName, propertyName: 'refreshnocache' });
+      console.log(`Reloaded "${inputName}" in OBS, because its page was not connected.`);
+    }
   }
 
   private update(patch: Partial<ObsStatus>) {
@@ -506,7 +540,7 @@ export class Obs {
     const { scenes } = this.store.state;
     return [
       ...(scenes.nextLayout !== scenes.layout ? [`Layout: ${LAYOUTS[scenes.nextLayout].label}`] : []),
-      ...(['caster1', 'caster2'] as const).filter((k) => memory.chosen[k] !== memory.sent[k]).map((k) => cameraLine(SOURCES[k], memory.chosen[k])),
+      ...(['caster1', 'caster2', ...(scenes.nextLayout === 'faces' ? ['player1', 'player2'] as const : [])] as const).filter((k) => memory.chosen[k] !== memory.sent[k]).map((k) => cameraLine(SOURCES[k], memory.chosen[k])),
       ...(count(memory.chosen) !== scenes.casterCameras ? [`Number of caster cameras: ${count(memory.chosen)}`] : []),
     ];
   }
@@ -566,26 +600,26 @@ export class Obs {
 
   private lookNow() {
     const { layout, nextLayout, show, casterCameras } = this.store.state.scenes;
-    return { camera: JSON.stringify([layout, nextLayout, show.card || show.logos]), casterCameras, multi: table(this.store.state).sides > 2 };
+    return { camera: JSON.stringify([layout, nextLayout, show.card || show.logos]), casterCameras, multi: table(this.store.state).sides > 2, faces: layout === 'faces' };
   }
   /** Card, logos, players and Undo can change the camera place without a Send. */
   private stateChanged() {
     const look = this.lookNow();
-    const [casters, sides] = [look.casterCameras !== this.look.casterCameras, look.multi !== this.look.multi];
+    const [casters, sides, faces] = [look.casterCameras !== this.look.casterCameras, look.multi !== this.look.multi, look.faces !== this.look.faces];
     if (look.camera === this.look.camera && !casters && !sides) return;
     this.look = look;
     if (!this.connection) return this.offline(this.status.problem ?? PROBLEMS.closed);
-    void this.enqueue(async () => { await this.follow({ casters, sides }).catch(() => {}); await this.refresh(); }).catch(() => {});
+    void this.enqueue(async () => { await this.follow({ casters, sides, faces }).catch(() => {}); await this.refresh(); }).catch(() => {});
   }
   /** Moves what the app placed itself to the layout on the stream. Adds nothing, and leaves alone what was moved by hand. */
-  private async follow(changed: { casters?: boolean; sides?: boolean } = {}) {
+  private async follow(changed: { casters?: boolean; sides?: boolean; faces?: boolean } = {}) {
     const memory = this.memory();
     // Nobody pressed Send or used Connect OBS with this version yet, so OBS stays exactly as it is.
     if (!memory.canvas) return;
     const snap = await inspect(this.call);
     const p = plan(this.call, snap, goalOf(this.store.state, this.opts.base, memory.sent), memory);
     if (changed.sides) this.addSceneSwitch(p, snap);
-    try { await carryOut({ ...p, build: [], moved: [], show: changed.casters ? p.show : [], settle: () => {} }, 'keep'); } finally { this.remember(memory); }
+    try { await carryOut({ ...p, build: [], moved: [], show: p.show.filter((s) => (s.scene === SCENES.caster.obs ? changed.casters : changed.faces)), settle: () => {} }, 'keep'); } finally { this.remember(memory); }
   }
 
   /** Shows "busy" to every operator while a job runs, and the new status after it. */
@@ -622,6 +656,7 @@ export class Obs {
       this.store.dispatch({ type: 'applyLayout', layout: goal.layout, casterCameras: goal.casterCameras });
       return null;
     });
+    this.checkPagesSoon();
     return asked ? { moved: asked } : { status: this.status };
   }
 
@@ -637,18 +672,23 @@ export class Obs {
 
   /** Returns an error for the operator, or null. OBS gets the cameras with the next Send. */
   async choose(body: any): Promise<string | null> {
-    const [tableId, caster1, caster2] = [cameraId(body?.table), cameraId(body?.caster1), cameraId(body?.caster2)];
-    if (tableId === undefined || caster1 === undefined || caster2 === undefined) return 'Invalid camera.';
+    const now = this.memory().chosen;
+    // A page from before the player cameras does not name them.
+    const [tableId, caster1, caster2, player1, player2] = [body?.table, body?.caster1, body?.caster2, body?.player1 === undefined ? now.player1 : body.player1, body?.player2 === undefined ? now.player2 : body.player2].map(cameraId);
+    if (tableId === undefined || caster1 === undefined || caster2 === undefined || player1 === undefined || player2 === undefined) return 'Invalid camera.';
     if (caster1 !== null && caster1 === caster2) return 'Choose two different caster cameras.';
+    // These are in one scene, and OBS shows one camera in one place.
+    const together = [tableId, player1, player2].filter((id) => id !== null);
+    if (new Set(together).size < together.length) return 'Choose a different camera for the table and for each player.';
     return this.enqueue(async () => {
       const memory = this.memory();
       const known = [...this.status.cameras.map((c) => c.id), ...Object.values(this.status.chosen), null];
-      if (this.connection && [tableId, caster1, caster2].some((id) => !known.includes(id))) return 'That camera is not connected any more.';
-      this.remember({ ...memory, chosen: { table: tableId, caster1, caster2 } });
+      if (this.connection && [tableId, caster1, caster2, player1, player2].some((id) => !known.includes(id))) return 'That camera is not connected any more.';
+      this.remember({ ...memory, chosen: { table: tableId, caster1, caster2, player1, player2 } });
       if (this.connection) await this.refresh().catch(() => this.rereadSoon(2000));
       else {
         // With OBS open, the caster page waits for Send so that it never disagrees with the cameras.
-        this.store.dispatch({ type: 'casterCameras', count: count({ table: tableId, caster1, caster2 }) });
+        this.store.dispatch({ type: 'casterCameras', count: count({ caster2 }) });
         this.offline(this.status.problem ?? PROBLEMS.closed);
       }
       return null;

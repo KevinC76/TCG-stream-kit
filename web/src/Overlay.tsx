@@ -102,7 +102,7 @@ function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
 /** The longest name decides, so every player at the table gets the same size. */
 function nameSize(names: string[], layout: Layout, tight: boolean, multi: boolean, bare: boolean) {
   const longest = Math.max(...names.map((n) => n.length));
-  const limit = { right: bare && !multi ? 24 : tight || multi ? 12 : 14, full: 17, sides: multi ? 16 : 14 }[layout];
+  const limit = { right: bare && !multi ? 24 : tight || multi ? 12 : 14, full: 17, sides: multi ? 16 : 14, faces: 14 }[layout];
   return longest <= limit ? '' : layout === 'right' && !(bare && !multi) && longest > 22 ? 'xlong' : 'long';
 }
 
@@ -116,7 +116,8 @@ function Player({ state, side, layout, size }: { state: MatchState; side: number
   const wins = state.roundWins[side];
   return (
     <section className={`ov-player side-${side} ${seats.length > 1 ? 'team' : ''} ${out ? 'out' : ''}`}>
-      <div className="ov-portraits">{seats.map((i) => <Portrait key={i} card={board.characters[i]} game={state.game} />)}</div>
+      {/* In Player cameras OBS shows the player's camera through this hole. */}
+      <div className="ov-portraits">{layout !== 'faces' && seats.map((i) => <Portrait key={i} card={board.characters[i]} game={state.game} />)}</div>
       {t.battlefield && <div className="ov-fields">{seats.map((i) => <div key={i}>{board.battlefields[i].map((card, n) => <Battlefield key={n} card={card} game={state.game} />)}</div>)}</div>}
       <div className="ov-plate">
         <div className="ov-id">
@@ -164,10 +165,10 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
   const bare = layout === 'right' && !parts.card && !parts.logos;
   const size = format.team ? (state.names.some((n) => n.length > 22) ? 'long xlong' : 'long') : nameSize(state.names.slice(0, sides), layout, isBigScore(state.game), !duel, bare);
   const event = state.eventName || g.label;
-  const fit = [duel ? 'duel' : 'multi', `n${sides}`, bare ? 'wide-bars' : '', parts.card || bare ? '' : 'only-logos', parts.logos || bare ? '' : 'only-card'].join(' ');
+  const fit = [duel ? 'duel' : 'multi', `n${sides}`, bare ? 'wide-bars' : '', parts.card || bare ? '' : 'only-logos', parts.logos || bare ? '' : 'only-card', layout === 'faces' ? 'faces' : ''].join(' ');
   return (
     <Library.Provider value={library}>
-    <div className={`ov show-${show} ${fit}`} data-layout={layout} data-big={isBigScore(state.game) || undefined} data-game={state.game} style={stage}>
+    <div className={`ov show-${show} ${fit}`} data-layout={layout === 'faces' ? 'sides' : layout} data-big={isBigScore(state.game) || undefined} data-game={state.game} style={stage}>
       {show !== 'spotlight' && (
         <main className="ov-main">
           {Array.from({ length: sides }, (_, i) => <Player key={`${state.game}-${format.id}-${i}`} state={state} side={i} layout={layout} size={size} />)}

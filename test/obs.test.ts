@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WebSocket as WsClient } from 'ws';
 import { MAC, PASSWORD, WINDOWS, fakeObs } from './fake-obs.ts';
 import { createApp } from '../server/app.ts';
 import { ObsError, SOURCES, connect, obsTarget } from '../server/obs.ts';
@@ -40,11 +41,11 @@ const wait = async (what: string, check: () => unknown) => {
 };
 
 /** The app with a fake OBS. Everything it answers or logs is kept, to check that the password is never in it. */
-async function start(t: TestContext, obs: { url: string } | null, password = PASSWORD) {
+async function start(t: TestContext, obs: { url: string } | null, password = PASSWORD, obsPageMs = 60_000) {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-obs-'));
   const said: string[] = [];
   for (const level of ['log', 'warn', 'error'] as const) t.mock.method(console, level, (...a: unknown[]) => { said.push(a.map(String).join(' ')); });
-  const { app, store } = await createApp({ dataDir: dir, pin: PIN, port: 0, obs: obs && (() => ({ url: obs.url, password })), obsRetryMs: 30 });
+  const { app, store } = await createApp({ dataDir: dir, pin: PIN, port: 0, obs: obs && (() => ({ url: obs.url, password })), obsRetryMs: 30, obsPageMs });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const host = `127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const ws = new WebSocket(`ws://${host}/ws`);
@@ -273,7 +274,7 @@ test('caster cameras: one or two, shared with the table, and off again', async (
   await app.send('ask');
   const choose = (table: unknown, caster1: unknown, caster2: unknown) => app.api('/cameras', { table, caster1, caster2 });
   const picked = await choose('c920', 'ft', null);
-  assert.deepEqual([picked.code, picked.body.chosen], [200, { table: 'c920', caster1: 'ft', caster2: null }]);
+  assert.deepEqual([picked.code, picked.body.chosen], [200, { table: 'c920', caster1: 'ft', caster2: null, player1: null, player2: null }]);
   assert.ok(picked.body.unsent.includes('Table Camera: Logitech C920') && picked.body.unsent.includes('Caster Camera 1: FaceTime'));
   assert.deepEqual((await app.send('ask')).body.unsent, []);
   assert.deepEqual(obs.names(CASTER), [SOURCES.casterBackground, SOURCES.caster1, SOURCES.caster]);
@@ -332,7 +333,7 @@ test('OBS closed, opened later, closed again: choices are kept and listed', asyn
   app.act({ type: 'show', part: 'card', on: false });
   app.act({ type: 'show', part: 'logos', on: false });
   await wait('the camera place is listed', () => app.last().unsent.includes(`Place of "${SOURCES.camera}" in "${MATCH}"`));
-  assert.deepEqual((await app.api('/cameras', { table: 'c920', caster1: 'ft', caster2: null })).body.chosen, { table: 'c920', caster1: 'ft', caster2: null });
+  assert.deepEqual((await app.api('/cameras', { table: 'c920', caster1: 'ft', caster2: null })).body.chosen, { table: 'c920', caster1: 'ft', caster2: null, player1: null, player2: null });
   const later = await fakeObs(t, WINDOWS, first.port);
   await app.online();
   assert.deepEqual((await app.send('ask')).body.unsent, []);
@@ -561,4 +562,61 @@ test('Try again answers with the connection it just made', async (t) => {
   obs.fake.password = PASSWORD;
   const answer = await app.api('');
   assert.deepEqual([answer.body.connected, answer.body.problem], [true, null]);
+});
+
+test('OBS that was open before the server: pages that are not connected are loaded again, the others are left alone', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs, PASSWORD, 150);
+  await app.online();
+  await app.send('ask');
+  obs.fake.live = CASTER;
+  /** A page in OBS, or in a browser on the same laptop. */
+  const page = async (path: string, agent: string) => { const ws = new WsClient(`ws://${app.host}/ws?page=${encodeURIComponent(path)}`, { headers: { 'user-agent': agent } }); t.after(() => ws.terminate()); await new Promise((r) => ws.once('message', r)); };
+  await Promise.all([page('/background/match', 'Chrome/150 OBS/33.0.3'), page('/caster', 'Chrome/150 OBS/33.0.3'), page('/overlay', 'Chrome/150')]);
+  obs.fake.reloaded.length = 0;
+  await app.send('ask');
+  await wait('the lost pages are loaded again', () => obs.fake.reloaded.length >= 2);
+  await new Promise((r) => setTimeout(r, 400));
+  // The waiting, metagame and top cut pages are off the screen: OBS loads those itself.
+  assert.deepEqual([...new Set(obs.fake.reloaded)].sort(), [SOURCES.casterBackground, SOURCES.overlay]);
+});
+
+test('player cameras: placed with Send, taken away with another layout, and shared with a caster', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  const choose = (table: string | null, player1: string | null, player2: string | null, caster1: string | null = null) => app.api('/cameras', { table, caster1, caster2: null, player1, player2 });
+  const device = (source: string) => obs.inputs.get(source)?.settings.video_device_id;
+  assert.deepEqual([(await choose('c920', 'c920', null)).code, (await choose('c920', 'ft', 'ft')).code], [400, 400], 'one camera has one place in the scene');
+  assert.equal((await choose('c920', 'ft', null)).code, 200);
+  await app.send('ask');
+  assert.deepEqual(obs.names(MATCH), LAYERS, 'the other layouts have no player cameras');
+
+  app.act({ type: 'pickLayout', layout: 'faces' });
+  await wait('unsent', () => app.last().unsent.includes('Layout: Player cameras'));
+  assert.deepEqual([(await app.send('ask')).code, app.store.state.scenes.layout, app.last().unsent], [200, 'faces', []]);
+  assert.deepEqual(obs.names(MATCH), [SOURCES.background, SOURCES.camera, SOURCES.player1, SOURCES.overlay]);
+  assert.deepEqual([obs.place(MATCH, SOURCES.camera), obs.place(MATCH, SOURCES.player1), device(SOURCES.player1)], [[320, 1280, 180, 720], [0, 320, 0, 500], 'ft']);
+  assert.deepEqual(obs.names(MULTI_SCENE), LAYERS, 'not for 3-4 players');
+
+  // Undo hides the camera with the layout, and the next Send brings it back.
+  app.store.undo();
+  await wait('hidden', () => obs.item(MATCH, SOURCES.player1).sceneItemEnabled === false);
+  assert.equal(app.store.state.scenes.layout, 'right');
+  await app.send('ask');
+  assert.deepEqual([app.store.state.scenes.layout, obs.item(MATCH, SOURCES.player1).sceneItemEnabled], ['faces', true]);
+
+  // Windows cannot open a camera twice, so a player and a caster with the same one share a source.
+  assert.equal((await choose('c920', null, 'ft', 'ft')).code, 200);
+  await app.send('ask');
+  assert.deepEqual([obs.place(MATCH, SOURCES.caster1), obs.item(MATCH, SOURCES.player1).sceneItemEnabled, device(SOURCES.caster1), device(SOURCES.player1)], [[1600, 320, 0, 500], false, 'ft', '']);
+  assert.deepEqual(obs.names(MATCH).at(-1), SOURCES.overlay);
+  app.act({ type: 'pickLayout', layout: 'right' });
+  await app.send('ask');
+  assert.deepEqual([obs.item(MATCH, SOURCES.caster1).sceneItemEnabled, obs.item(CASTER, SOURCES.caster1).sceneItemEnabled, app.last().unsent], [false, true, []]);
+
+  const before = obs.changes.length;
+  await app.send('ask');
+  assert.equal(obs.changes.length, before, 'a second Send changes nothing');
 });

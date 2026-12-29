@@ -16,7 +16,7 @@ OBS and the server must run on the same laptop.
 
    | Scene | What is in it, bottom to top |
    | --- | --- |
-   | **TCG Match** | Background, table camera, overlay. For two players or two teams |
+   | **TCG Match** | Background, table camera, overlay. For two players or two teams. With the layout **Player cameras** also a camera for each player |
    | **TCG Match (3-4 players)** | The same, with the camera between the player bars. For Commander and other games with 3 or 4 separate players |
    | **TCG Caster** | Background, one or two caster cameras, names |
    | **TCG Waiting Screen** | The waiting screen on its own |
@@ -110,9 +110,11 @@ The **Show waiting screen** button does not cover these two. Make a scene with `
 
 ## Troubleshooting
 
+**The overlay is empty in OBS.** This can happen when OBS was opened before the scoreboard. The server loads such pages again by itself, a few seconds after it connects to OBS and after every **Send to OBS**. To do it by hand, click the source in OBS, for example **TCG Overlay**, and then **Refresh**.
+
 **The operator page says OBS is closed, but it is open.** Check **Tools** > **WebSocket Server Settings** > **Enable WebSocket server** in OBS. If the page says OBS refused the password, click **OK** in that window so OBS saves it again.
 
-**A caster camera stays black on Windows.** Close other programs that use the camera. Windows lets one program open it at a time.
+**A caster or player camera stays black on Windows.** Close other programs that use the camera. Windows lets one program open it at a time.
 
 **The server must not touch OBS on this computer.** Start it with `OBS_PORT=0`. Any other number is used as the port of OBS, and `OBS_PASSWORD` replaces the saved password.
 

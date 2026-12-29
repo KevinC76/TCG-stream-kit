@@ -88,7 +88,7 @@ Click a scene to show it, in OBS or on the operator page. If the button does not
 On the operator page, press **Stream** in the top bar. There you:
 
 - switch between the match, the casters, the waiting screen, the metagame and the top cut,
-- pick one of three layouts: **Right column**, **Full camera** or **Two sides**,
+- pick one of four layouts: **Right column**, **Full camera**, **Two sides** or **Player cameras**,
 - show or hide the timer, card, logos, round wins and event name,
 - type the names of one or two casters,
 - choose the background: the look of your game, a colour, a gradient or your own picture.
