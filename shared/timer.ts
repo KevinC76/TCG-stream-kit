@@ -44,7 +44,8 @@ export function reduceTimer(t: Timer, a: TimerAction, now: number): Timer {
   switch (a.op) {
     // Turning it off also stops it, so it never runs unseen.
     case 'off': return t.enabled || t.byFormat ? { ...t, enabled: false, byFormat: false, endsAt: null, left } : t;
-    case 'on': return t.enabled ? t : { ...t, enabled: true, byFormat: false };
+    // In an untimed format the old round's clock is still there, hidden. Turning it on is for something new.
+    case 'on': return t.enabled ? t : { ...t, enabled: true, byFormat: false, ...(t.byFormat && full(t.minutes)) };
     case 'start': return t.enabled && t.endsAt === null && left > 0 ? { ...t, endsAt: now + left } : t;
     case 'pause': return t.endsAt === null ? t : { ...t, endsAt: null, left };
     case 'reset': return { ...t, endsAt: null, left: t.minutes * MIN };
@@ -65,17 +66,17 @@ const full = (minutes: number) => ({ minutes, endsAt: null, left: minutes * MIN 
 /** The length that belongs to a format; 0 minutes = untimed, which hides the timer until a timed format follows. */
 export function timerFor(t: Timer, now: number, minutes = DEFAULT_MINUTES): Timer {
   const busy = inUse(t, now);
-  if (minutes === 0) return busy || !t.enabled ? t : { ...t, ...full(t.minutes), enabled: false, byFormat: true };
+  // The clock itself is kept: after a wrong click, Undo or the right format brings the round's time back.
+  if (minutes === 0) return t.enabled ? { ...t, enabled: false, byFormat: true } : t;
   // A clock in use keeps its time, but Reset uses the new length.
   return { ...t, ...(busy ? { minutes } : full(minutes)), enabled: t.enabled || t.byFormat, byFormat: false };
 }
 
 /** Undo of another game or format also takes back its round time, but never a clock in use or the operator's own on/off choice. */
 export function undoTimer(t: Timer, before: Timer, now: number): Timer {
-  if (inUse(t, now)) return { ...t, minutes: before.minutes };
   const auto = (x: Timer) => x.enabled || x.byFormat;
   const { enabled, byFormat } = auto(t) && auto(before) ? before : t;
-  return { enabled, byFormat, ...full(before.minutes) };
+  return { ...t, enabled, byFormat, ...(inUse(t, now) ? { minutes: before.minutes } : full(before.minutes)) };
 }
 
 export function restoreTimer(saved: any): Timer {

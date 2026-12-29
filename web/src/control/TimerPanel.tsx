@@ -30,7 +30,7 @@ export function TimerPanel({ m, timer }: { m: Match; timer: Timer }) {
           <Field label={`Length in minutes (1–${MAX_MINUTES})`} number value={timer.minutes} onSave={(v) => act({ op: 'length', minutes: Number(v) })} />
         </div>
       ) : null}
-      <p className="hint">{timer.enabled ? 'A new length also resets the clock. Undo does not change the clock.' : timer.byFormat ? 'This format has no time limit, so the timer is hidden. It comes back with the next timed format, or turn it on here.' : 'The timer is off and hidden on every screen.'}</p>
+      <p className="hint">{timer.enabled ? 'A new length also resets the clock. Undo does not change a clock in use.' : timer.byFormat ? 'This format has no time limit, so the timer is hidden. It comes back with the next timed format, or turn it on here.' : 'The timer is off and hidden on every screen.'}</p>
     </section>
   );
 }

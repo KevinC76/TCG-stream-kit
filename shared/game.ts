@@ -78,7 +78,8 @@ export interface MatchState {
 }
 
 export type Action =
-  | { type: 'score'; game: GameId; side: number; delta: number }
+  /** `from`: only counts while the score is still this, so two phones pressing Half together halve it once. */
+  | { type: 'score'; game: GameId; side: number; delta: number; from?: number }
   | { type: 'setScore'; game: GameId; side: number; value: number }
   | { type: 'setGame'; game: GameId }
   | { type: 'setFormat'; format: string }
@@ -220,6 +221,7 @@ export function reduce(s: MatchState, a: Action, now = Date.now()): MatchState {
     case 'score': {
       // A score page for an inactive game must not change the overlay.
       if (a.game !== s.game || !isSide(a.side) || !isInt(a.delta) || Math.abs(a.delta) > maxDelta(s.game)) return s;
+      if (a.from !== undefined && a.from !== board.scores[a.side]) return s;
       const value = clamp(board.scores[a.side] + a.delta, 0, maxScore(s.game));
       return value === board.scores[a.side] ? s : withBoard({ scores: put(board.scores, a.side, value) });
     }

@@ -4,7 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initialState, reduce, restore } from '../shared/game.ts';
-import { clockText, newTimer, reduceTimer, timeLeft, timerFor } from '../shared/timer.ts';
+import { clockText, newTimer, reduceTimer, timeLeft, timerFor, undoTimer } from '../shared/timer.ts';
 import { Store } from '../server/store.ts';
 
 const MIN = 60_000;
@@ -44,7 +44,11 @@ test('a format brings its own length; a clock in use keeps its time, but Reset u
   assert.equal(timeLeft(reduceTimer(next, { type: 'timer', op: 'reset' }, 0), 0), 30 * MIN);
   // A round that is over does not hold on to its 0:00.
   assert.equal(timeLeft(timerFor(running, 61 * MIN, 30), 61 * MIN), 30 * MIN);
-  assert.equal(timerFor(running, 10 * MIN, 0), running);
+  // An untimed top cut hides it too, but a wrong click does not cost the round its time.
+  const cut = timerFor(running, 10 * MIN, 0);
+  assert.deepEqual([cut.enabled, cut.byFormat], [false, true]);
+  for (const back of [timerFor(cut, 11 * MIN, 60), undoTimer(cut, running, 11 * MIN)]) assert.deepEqual([back.enabled, timeLeft(back, 11 * MIN)], [true, 49 * MIN]);
+  assert.equal(timeLeft(reduceTimer(cut, { type: 'timer', op: 'on' }, 11 * MIN), 11 * MIN), 60 * MIN);
 });
 
 test('an untimed format hides the timer until a timed one follows; the operator\'s own choice always stays', () => {
@@ -98,4 +102,12 @@ test('Yu-Gi-Oh counts in thousands, other games keep their limit', () => {
   assert.equal(restore(s).boards.yugioh.scores[0], 5500);
   s = reduce(s, { type: 'setGame', game: 'fab' });
   assert.equal(reduce(s, { type: 'score', game: 'fab', side: 0, delta: -2500 }), s);
+});
+
+test('two phones that press Half together halve the Life Points once', () => {
+  let s = reduce(initialState(), { type: 'setGame', game: 'yugioh' });
+  const half = { type: 'score', game: 'yugioh', side: 0, delta: -4000, from: 8000 } as const;
+  s = reduce(reduce(s, half), half);
+  assert.equal(s.boards.yugioh.scores[0], 4000);
+  assert.equal(reduce(s, { ...half, delta: -2000, from: 4000 }).boards.yugioh.scores[0], 2000);
 });
