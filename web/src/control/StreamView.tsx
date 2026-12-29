@@ -7,9 +7,9 @@ import { getObs, saveCameras, sendToObs, showScene, upload } from '../useMatch.t
 import { Field, type Match } from './fields.tsx';
 
 /** Stands in for the server's answer when it cannot be reached. */
-const noObs = (problem: string): ObsStatus => ({ connected: false, problem, scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false });
+const noObs = (problem: string, seq: number): ObsStatus => ({ seq, connected: false, problem, scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false });
 
-export const checkObs = (m: Match) => getObs().then((r) => m.setObs(r as ObsStatus), (err) => m.setObs(noObs((err as Error).message)));
+export const checkObs = (m: Match) => getObs().then((r) => m.setObs(r as ObsStatus), (err) => m.setObs(noObs((err as Error).message, m.obs?.seq ?? 0)));
 
 /** What viewers see. The waiting screen can also cover the match scene. */
 const liveScene = (m: Match, s: MatchState) => (m.obs?.scene === 'match' && s.waiting.on ? 'waiting' : m.obs?.scene ?? null);

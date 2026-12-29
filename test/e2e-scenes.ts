@@ -18,7 +18,7 @@ await new Promise((r) => { socket.onopen = r; });
 socket.send(JSON.stringify({ type: 'auth', pin: PIN }));
 const act = (...actions: Action[]) => { for (const action of actions) socket.send(JSON.stringify({ type: 'action', action })); };
 
-let obs: ObsStatus = { connected: false, problem: 'OBS is closed.', scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false };
+let obs: ObsStatus = { seq: 0, connected: false, problem: 'OBS is closed.', scene: null, cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false };
 const calls: string[] = [];
 const sockets = new Set<WebSocketRoute>();
 /** What the server does when something changes in OBS. */
