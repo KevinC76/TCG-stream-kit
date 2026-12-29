@@ -487,7 +487,9 @@ export class Obs {
     const now = plan(this.call, snap, goalOf(state, this.opts.base, memory.sent), memory);
     const wrongMatch = this.wrongMatchScene(snap);
     this.update({
-      connected: true, problem: null, scene: sceneId(snap.live), needsBrowserSource: snap.needsBrowserSource,
+      connected: true, problem: null, scene: sceneId(snap.live),
+      // The step by hand happens inside the match scene, so the first Send comes before it.
+      needsBrowserSource: snap.needsBrowserSource && snap.scenes.has(SCENES.match.obs),
       chosen: { ...memory.chosen, table: memory.chosen.table ?? (String(snap.settings.get(SOURCES.camera)?.[snap.device] ?? '') || null) },
       unsent: [...new Set([
         ...this.choices(memory), ...next.build.map((s) => s.line), ...now.move.map((s) => s.line), ...now.moved.map((m) => `${m.name} was moved by hand`),

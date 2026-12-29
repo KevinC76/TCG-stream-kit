@@ -12,7 +12,7 @@ export const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 export const step = (s: string) => console.log('ok ', s);
 
 /** `offset` keeps the ports of test files that run at the same time apart. `fill` puts sample files in the data folder first. */
-export async function startKit(offset: number, fill: (data: string) => void = () => {}) {
+export async function startKit(offset: number, fill: (data: string) => void = () => {}, obs = { OBS_PORT: '0' } as Record<string, string>) {
   const shots = process.env.SHOTS ?? join(tmpdir(), 'overlay-shots');
   mkdirSync(shots, { recursive: true });
   const data = mkdtempSync(join(tmpdir(), 'overlay-e2e-'));
@@ -22,8 +22,8 @@ export async function startKit(offset: number, fill: (data: string) => void = ()
   const errors: string[] = [];
   let server!: ChildProcess;
   const boot = async () => {
-    // OBS_PORT=0: a test must never touch an OBS that is open on this computer.
-    server = spawn('node', ['server/index.ts'], { cwd: root, env: { ...process.env, PORT: port, OVERLAY_DATA: data, OVERLAY_PIN: PIN, OBS_PORT: '0' }, stdio: ['ignore', 'ignore', 'inherit'] });
+    // OBS_PORT=0, or the port of a stand-in: a test must never touch an OBS that is open on this computer.
+    server = spawn('node', ['server/index.ts'], { cwd: root, env: { ...process.env, PORT: port, OVERLAY_DATA: data, OVERLAY_PIN: PIN, ...obs }, stdio: ['ignore', 'ignore', 'inherit'] });
     for (let i = 0; i < 50; i++) { try { await fetch(`${base}/api/info`); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
     throw new Error('server did not start');
   };

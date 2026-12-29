@@ -14,7 +14,7 @@
     "obs": "node scripts/obs-setup.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
-    "e2e": "vite build && node --test --test-concurrency=2 test/e2e.ts test/e2e-scenes.ts"
+    "e2e": "vite build && node --test --test-concurrency=3 test/e2e.ts test/e2e-scenes.ts test/e2e-obs.ts"
   },
   "dependencies": {
     "@fastify/multipart": "^10.1.10",

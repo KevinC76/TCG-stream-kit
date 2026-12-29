@@ -136,7 +136,7 @@ function ObsPanel({ m }: { m: Match }) {
       const r = await sendToObs(how);
       if ('moved' in r) return setMoved(r.moved);
       m.setObs(r);
-      if (r.needsBrowserSource) return setError('OBS does not have the Browser source yet. Check the name: TCG Overlay.');
+      if (r.needsBrowserSource) return setError(!obs.needsBrowserSource ? '' : 'OBS does not have the Browser source yet. Check the name: TCG Overlay.');
       setSentAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     } catch (err) { setError((err as Error).message); } finally { setWorking(''); }
   };
@@ -176,6 +176,7 @@ function ObsPanel({ m }: { m: Match }) {
           </label>
         );
       })}
+      {obs.connected && !obs.cameras.length && <p className="hint">The cameras appear here after the first <b>Send to OBS</b>.</p>}
       <div className="send">
         {!sending && isReady(obs) && obs.unsent.length > 0
           ? <div className="note warn" role="status"><b>Not sent yet</b>{obs.unsent.map((u) => <p key={u}>{u}</p>)}</div>
