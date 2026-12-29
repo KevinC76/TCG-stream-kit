@@ -31,6 +31,28 @@ export async function fitLogo(file: File): Promise<File> {
   }
 }
 
+/** A stream is 1920x1080, so a larger photo only costs the laptop memory. */
+export async function fitPicture(file: File): Promise<File> {
+  try {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.src = url;
+    await img.decode().finally(() => URL.revokeObjectURL(url));
+    const scale = Math.max(1920 / img.naturalWidth, 1080 / img.naturalHeight);
+    if (scale >= 1) return file;
+    const out = canvas(Math.round(img.naturalWidth * scale), Math.round(img.naturalHeight * scale));
+    // JPEG has no transparency; without this, clear parts would turn black.
+    out.fillStyle = '#14171c';
+    out.fillRect(0, 0, out.canvas.width, out.canvas.height);
+    out.imageSmoothingQuality = 'high';
+    out.drawImage(img, 0, 0, out.canvas.width, out.canvas.height);
+    const blob = await new Promise<Blob | null>((done) => out.canvas.toBlob(done, 'image/jpeg', 0.88));
+    return blob ? new File([blob], 'background.jpg', { type: 'image/jpeg' }) : file;
+  } catch {
+    return file; // the server still checks the content
+  }
+}
+
 function canvas(width: number, height: number) {
   const ctx = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
   if (!ctx) throw new Error('canvas is not available');

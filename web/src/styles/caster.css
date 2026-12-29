@@ -1,0 +1,12 @@
+/* Caster scene: the camera areas stay empty, OBS puts the cameras there. --top = the free strip above and below. */
+.cs-top { position: absolute; inset: 0 0 auto; height: var(--top); display: flex; align-items: center; justify-content: center; }
+.cs-top > div { max-width: 1500px; min-width: 0; display: flex; align-items: center; background: var(--ink); border-top: 6px solid var(--accent); }
+.cs-top p { min-width: 0; padding: 12px 32px; font-size: 44px; font-weight: 700; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-top .clock { flex: none; padding: 10px 32px; font-size: 64px; border-radius: 0; }
+.cs-top p + .clock { background: var(--ink-3); } .cs-top p + .clock.over { background: var(--alarm); }
+.cs-name { position: absolute; padding: 14px 28px 16px; background: var(--ink); border-left: 10px solid var(--accent); }
+.cs-name strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 52px; line-height: 1.05; }
+.cs-name strong.long { font-size: 40px; }
+.cs-name span { display: block; margin-top: 2px; font-size: 32px; font-weight: 600; line-height: 1.2; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs .ov-logos { position: absolute; inset: auto 0 0; width: auto; height: var(--top); padding: 24px 48px; display: flex; justify-content: center; gap: 40px; }
+.cs .ov-logos > div { width: 220px; }

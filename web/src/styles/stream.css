@@ -1,0 +1,51 @@
+/* Operator: the view buttons in the bar, and the Stream view */
+.views { display: flex; flex-wrap: wrap; gap: 4px; }
+.views button { min-height: 48px; padding: 6px 16px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--dim); font-weight: 600; }
+.views button[aria-current] { color: var(--paper); border-color: var(--accent); }
+.bar .views { margin-right: 0; }
+.live { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 14px; font-weight: 600; } .live::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #ff5c4d; }
+.live.none { color: #ff9b8f; } .live.none::before { display: none; }
+.game-select { display: none; }
+
+.cols { display: grid; gap: 16px; align-items: start; }
+.cols > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.cols h3 { font: 600 1rem 'Barlow', system-ui, sans-serif; }
+.cols .lead { color: var(--dim); font-size: 14px; }
+.cols input.sr { position: absolute; opacity: 0; width: 1px; height: 1px; min-height: 0; padding: 0; }
+.cols .btn.pick { justify-content: center; }
+.cols input[type='range'] { height: 44px; padding: 0; accent-color: var(--accent); border: 0; background: none; }
+.cols input[type='color'] { padding: 4px; cursor: pointer; }
+.scenes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.scenes .btn { min-height: 64px; display: grid; align-content: center; justify-items: start; text-align: left; }
+.scenes .btn[aria-pressed='true'] { border: 2px solid var(--accent); background: var(--ink); }
+.scenes .btn:disabled { opacity: 1; background: none; color: var(--dim); }
+.scenes small { font-weight: 400; font-size: 13px; color: var(--dim); } .scenes [aria-pressed='true'] small { color: var(--accent); font-weight: 600; }
+.obs b::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 8px; border-radius: 50%; background: #4cc27c; } .obs.off b::before { border-radius: 0; transform: rotate(45deg); background: #ff9b8f; }
+.send { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.send .btn { min-height: 56px; font-size: 1.125rem; }
+.note { padding: 12px 14px; border-radius: 6px; background: var(--ink); font-size: 15px; overflow-wrap: anywhere; } .note.warn { box-shadow: inset 0 0 0 1px #f0b429; } .note.bad { box-shadow: inset 0 0 0 1px #ff9b8f; }
+.note :is(ol, ul) { padding-left: 20px; } .note li + li { margin-top: 4px; } .note .btn { margin-top: 10px; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 10px; }
+.picks label { position: relative; display: grid; gap: 6px; align-content: start; padding: 8px; border: 2px solid var(--line); border-radius: 8px; background: var(--ink); font-weight: 600; cursor: pointer; }
+.picks label.on { border-color: var(--accent); } .picks label.on::after { content: '✓'; position: absolute; right: 8px; bottom: 6px; color: var(--accent); }
+.picks label:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.picks label.off, fieldset:disabled .picks label { cursor: not-allowed; } .picks label.off .mini { opacity: .35; } .picks small { padding-right: 16px; font-weight: 400; font-size: 13px; color: var(--dim); }
+.mini { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 4px; background: var(--ink-3); }
+.mini.empty { background: repeating-conic-gradient(#5a5f66 0 25%, #474c53 0 50%) 0 0 / 16px 16px; }
+.mini i { position: absolute; background: #6b8a80; } .mini i.a { background: var(--accent); } .mini i.p { background: var(--dim); }
+/* Drawn at full size and shrunk, so the preview is the real background. --k is set by the panel. */
+.mini .bg { width: 1920px; height: 1080px; inset: 0 auto auto 0; transform: scale(var(--k, .078)); transform-origin: 0 0; }
+.casters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 14px 20px; }
+.toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 20px; }
+.toggles .switch { min-height: 48px; justify-content: space-between; font-weight: 400; }
+dialog.confirm ul { margin-top: 8px; padding-left: 20px; overflow-wrap: anywhere; }
+@media (min-width: 1000px) { .cols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+@media (max-width: 560px) {
+  .control .tabs { display: none; } .game-select { display: grid; }
+  [data-page='control'] { scroll-padding-top: 116px; }
+  .bar .views { flex: 0 1 auto; gap: 0; } .views button { padding: 6px 12px; font-size: 15px; }
+  .bar .live { margin-right: auto; }
+  /* The section links get their own row under the views. */
+  .bar .jump { order: 1; flex: 1 0 100%; }
+  .picks, .scenes { grid-template-columns: 1fr 1fr; }
+}

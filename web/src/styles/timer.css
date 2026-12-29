@@ -1,15 +1,16 @@
 /* Round timer */
 .clock { display: inline-flex; align-items: center; justify-content: center; gap: .3em; font: 700 1em/1 var(--cond); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.clock b { text-transform: uppercase; }
-.clock.over { padding: .08em .3em; border-radius: 6px; background: #b3261e; color: #fff; }
+.clock small { font-size: .4em; font-weight: 600; color: var(--dim); }
+.clock.paused b { color: var(--dim); }
+.clock.over { padding: .08em .3em; border-radius: 6px; background: var(--alarm); }
+.clock.over b, .clock.over small { color: #fff; }
 
-.ov-mid .clock { font-size: 46px; }
 .wt-timed { display: flex; align-items: center; justify-content: center; gap: 40px; }
 .wt-timed .clock { padding: 0 .2em; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 92px; line-height: 1.05; }
-.wt-timed .clock.over { background: #b3261e; color: #fff; }
+.wt-timed .clock :is(b, small) { color: inherit; } .wt-timed .clock.over { background: var(--alarm); color: #fff; }
 
 .score-status { display: flex; align-items: center; justify-content: center; gap: 4px 14px; }
-.score-status .clock { font-size: 1.375rem; }
+.score-status .clock { font-size: 1.375rem; } .score-status .clock small { font-size: .875rem; } .score-status .clock:not(.over) :is(b, small) { color: inherit; }
 
 .switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
 .switch input[type='checkbox'] { -webkit-appearance: none; appearance: none; flex: none; width: 52px; min-height: 0; height: 30px; padding: 3px; border-radius: 15px; background: var(--ink); cursor: pointer; }

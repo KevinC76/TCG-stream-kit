@@ -1,0 +1,145 @@
+/* The three match layouts. Loads after overlay.css, which draws the shared parts. */
+.ov-field { height: 140px; display: flex; flex-direction: column; }
+.ov-field p { flex: none; padding: 2px 4px 4px; font-size: 20px; line-height: 1.05; background: var(--ink); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.ov-field > img { display: block; flex: 1; min-height: 0; width: 100%; object-fit: cover; }
+.ov-player { height: 270px; }
+.ov-fields { bottom: 116px; }
+/* Two rows of three: 66px each, so a team also stays below the camera. */
+.team .ov-field { height: 66px; }
+.team .ov-field p { font-size: 20px; padding: 0 4px 2px; display: block; }
+.ov-id span { font-size: 21px; }
+.ov-mid { gap: 5px; }
+.ov-mid p { font-size: 24px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ov-mid small { font-size: 20px; }
+.ov-games { font-size: 22px; } .ov-rounds { font-size: 21px; }
+.ov-games span { max-width: 140px; }
+.ov-wins { display: none; }
+.multi .ov-wins { display: block; } .multi .ov-wins small { font-size: 20px; }
+
+/* The score box is wide for the whole game, so it does not jump between 8000 and 800. */
+[data-big] .ov-score, [data-big] .ov-score.wide { width: 206px; font-size: 76px; }
+[data-big] .ov-score > span { font-size: 1em; }
+
+.ov-mid .clock { width: 100%; font-size: 56px; } .ov-mid .clock small { font-size: 22px; }
+
+/* ---------- Right column (current) ---------- */
+/* Card and logos both off: the column goes, the bars use the full width and the camera moves to the middle. */
+.ov.wide-bars .ov-main { inset: 0; } .ov.wide-bars .ov-side { display: none; }
+/* Logos alone, or the card alone, sit in the middle of the column. */
+.only-logos .ov-logos { padding-block: 60px; } .only-logos .l1 { padding-bottom: 60px; }
+.only-card .ov-side { justify-content: center; }
+.multi .ov-field { width: 124px; height: 110px; } .multi .ov-field p { font-size: 20px; padding: 2px 4px 3px; }
+.multi .ov-fields { bottom: 118px; } .multi .side-0 .ov-fields, .multi .side-1 .ov-fields { top: 118px; }
+.multi .ov-fields > div { gap: 5px; }
+.multi .ov-id strong.long { font-size: 28px; line-height: 1; }
+.multi .ov-id span { font-size: 21px; }
+
+.ov-id strong.xlong { font-size: 22px; line-height: 1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
+.ov-mid p.long { font-size: 21px; }
+
+/* ---------- Full camera ---------- */
+[data-layout='full'] .ov-main { inset: 0; }
+[data-layout='full'] .ov-player { width: calc(50% - 230px); height: 96px; }
+[data-layout='full'] .ov-plate { height: 96px; }
+[data-layout='full'] .side-0 .ov-plate { padding-left: 128px; } [data-layout='full'] .side-1 .ov-plate { padding-right: 128px; }
+[data-layout='full'] .team.side-0 .ov-plate { padding-left: 188px; } [data-layout='full'] .team.side-1 .ov-plate { padding-right: 188px; }
+[data-layout='full'] .ov-portraits { width: 128px; height: 150px; } [data-layout='full'] .team .ov-portraits { width: 188px; }
+[data-layout='full'] .ov-crop, [data-layout='full'] .team .ov-crop { inset-inline: 8px 4px; height: 136px; }
+[data-layout='full'] .team .ov-crop { inset-inline: 3px; height: 112px; }
+[data-layout='full'] .ov-id strong { font-size: 40px; } [data-layout='full'] .ov-id strong.long { font-size: 28px; line-height: .98; }
+[data-layout='full'] .team .ov-id strong.long { font-size: 32px; line-height: 1.12; }
+[data-layout='full'] .ov-id strong.long + span { line-height: 1.1; min-height: 0; }
+[data-layout='full'] .ov-score { font-size: 72px; width: 124px; }
+[data-layout='full'][data-big] .ov-score { font-size: 72px; width: 196px; }
+[data-layout='full'] .ov-wins, [data-layout='sides'] .ov-wins { display: block; flex: none; padding: 0 16px; font-size: 38px; line-height: .95; text-align: center; }
+[data-layout='full'] .ov-wins small, [data-layout='sides'] .ov-wins small { display: block; font-size: 20px; color: var(--dim); }
+[data-layout='full'] .ov-mid { width: 460px; left: calc(50% - 230px); height: 96px; min-height: 0; padding: 4px 14px; }
+[data-layout='full'] .ov-mid p { font-size: 26px; -webkit-line-clamp: 1; }
+[data-layout='full'] .ov-mid p.long { font-size: 21px; line-height: 1; -webkit-line-clamp: 2; }
+[data-layout='full'] .ov-games { font-size: 28px; } [data-layout='full'] .ov-games span { max-width: 250px; }
+[data-layout='full'] .ov-rounds, [data-layout='full'] .ov-mid small.fmt, [data-layout='sides'] .ov-rounds { display: none; }
+[data-layout='full'] .ov-mid .clock { position: absolute; left: 50%; bottom: calc(100% + 6px); width: 260px; height: 62px; margin-left: -130px; background: var(--ink); border-radius: 6px 6px 0 0; }
+[data-layout='full'] .ov-mid .clock.over { background: var(--alarm); }
+[data-layout='full'] .ov-fields { bottom: 100px; gap: 4px; } [data-layout='full'] .ov-fields > div { gap: 4px; }
+[data-layout='full'] .side-0 .ov-fields { left: 128px; } [data-layout='full'] .side-1 .ov-fields { right: 128px; }
+[data-layout='full'] .team.side-0 .ov-fields { left: 188px; } [data-layout='full'] .team.side-1 .ov-fields { right: 188px; }
+[data-layout='full'] .ov-field { width: 190px; height: 50px; border-radius: 4px; flex-direction: row; align-items: center; }
+[data-layout='full'] .team .ov-field { width: 170px; height: 34px; }
+[data-layout='full'] .ov-field > img { flex: none; width: 56px; height: 100%; object-fit: cover; }
+[data-layout='full'] .team .ov-field > img { width: 34px; }
+[data-layout='full'] .ov-field p { position: static; flex: 1; min-width: 0; padding: 0 6px; text-align: left; }
+
+/* Full camera and Two sides: the card lies over the camera, so it is only there while it is face up. */
+:is([data-layout='full'], [data-layout='sides']) .ov-side { inset: 0; padding: 0; display: block; }
+:is([data-layout='full'], [data-layout='sides']) .ov-spot { position: absolute; width: 320px; min-height: 0; height: 448px; transition: transform .3s ease-out, opacity .3s; }
+:is([data-layout='full'], [data-layout='sides']) .ov-spot:not(.in) { opacity: 0; transform: translateX(40px); }
+:is([data-layout='full'], [data-layout='sides']) .ov-spot img { max-width: 320px; max-height: 448px; }
+[data-layout='full'] .ov-spot { right: 32px; top: 32px; }
+[data-layout='full'] .ov-logos { position: absolute; left: 32px; top: 32px; width: auto; height: 84px; padding: 10px 16px; display: flex; gap: 20px; background: var(--plate); border-radius: 6px; }
+[data-layout='full'] .ov-logos > div { width: 150px; } [data-layout='full'] :is(.l5, .l6) > div { width: 110px; }
+
+/* ---------- Two sides ---------- */
+[data-layout='sides'] .ov-main { inset: 0; }
+[data-layout='sides'] .ov-player { width: 320px; height: 100%; bottom: 0; top: 0; display: flex; flex-direction: column; background: var(--ink); }
+[data-layout='sides'] .ov-portraits { position: relative; order: 0; flex: 1; min-height: 0; width: 100%; height: auto; gap: 4px; background: var(--ink-2); }
+[data-layout='sides'] .ov-portrait > .ov-crop, [data-layout='sides'] .team .ov-crop, [data-layout='sides'].multi .ov-player .ov-portrait > .ov-crop { inset: 0; height: auto; border: 0; border-radius: 0; }
+[data-layout='sides'] .ov-crop > img { width: 100%; height: 100%; object-fit: cover; object-position: top; margin: 0; }
+[data-layout='sides'] .ov-portrait > .ov-back, [data-layout='sides'].multi .ov-portrait > .ov-back { width: 200px; left: 50%; top: 50%; bottom: auto; margin: -140px 0 0 -100px; }
+[data-layout='sides'].multi .ov-portrait > .ov-back { width: 120px; margin: -84px 0 0 -60px; }
+[data-layout='sides'] .ov-player .ov-plate { position: static; flex: none; order: 1; height: auto; padding: 0; display: grid; grid-template-columns: 1fr auto; text-align: center; border-top: 6px solid var(--accent); border-bottom: 0; }
+[data-layout='sides'] .ov-id { grid-column: 1 / -1; padding: 12px 14px 10px; }
+[data-layout='sides'] .ov-id strong { font-size: 44px; } [data-layout='sides'] .ov-id strong.long { font-size: 34px; line-height: 1.02; }
+[data-layout='sides'] .team .ov-id strong.long { font-size: 32px; line-height: 1.15; }
+[data-layout='sides'] .ov-id span { font-size: 24px; }
+[data-layout='sides'] .ov-score { grid-column: 1 / -1; width: 100%; height: 148px; font-size: 148px; }
+[data-layout='sides'][data-big] .ov-score { width: 100%; font-size: 124px; }
+[data-layout='sides'] .ov-score em { bottom: auto; top: 8px; right: 8px; font-size: 38px; }
+[data-layout='sides'] .ov-wins { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: center; gap: 8px; padding: 8px 0 10px; }
+[data-layout='sides'] .ov-wins small { font-size: 24px; }
+[data-layout='sides'] .ov-player .ov-fields { position: static; order: 2; padding: 6px 0 0; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
+[data-layout='sides'] .ov-player .ov-fields > div { flex-direction: column; align-items: stretch; gap: 4px; }
+[data-layout='sides'] .ov-field { width: 100%; height: 74px; border-radius: 0; flex-direction: row; align-items: center; background: var(--ink-2); }
+[data-layout='sides'] .ov-field > img { flex: none; width: 104px; height: 100%; object-fit: cover; }
+[data-layout='sides'] .ov-field p { position: static; flex: 1; min-width: 0; padding: 0 10px; font-size: 24px; text-align: left; background: none; }
+[data-layout='sides'] .team .ov-field { height: 50px; } [data-layout='sides'] .team .ov-field > img { display: none; }
+[data-layout='sides'] .team .ov-field p { font-size: 20px; padding: 0 6px; white-space: normal; display: -webkit-box; text-align: center; }
+/* With fewer lines the box shrinks towards the camera instead of leaving a hole. */
+[data-layout='sides'] .ov-mid { left: calc(50% - 280px); width: 560px; bottom: calc(100% - 180px); max-height: 180px; min-height: 0; padding: 4px 16px; gap: 2px; border-top: 0; border-bottom: 6px solid var(--accent); }
+[data-layout='sides'] .ov-mid p { font-size: 28px; -webkit-line-clamp: 1; } [data-layout='sides'] .ov-mid small.fmt { font-size: 22px; }
+[data-layout='sides'] .ov-games { font-size: 28px; } [data-layout='sides'] .ov-games span { max-width: 300px; }
+[data-layout='sides'] .ov-mid p.long { font-size: 24px; }
+[data-layout='sides'] .team .ov-portraits { flex-direction: column; }
+[data-layout='sides'] .ov-spot { right: 328px; top: 616px; }
+[data-layout='sides'] .ov-logos { position: absolute; left: calc(50% - 300px); top: 900px; width: 600px; height: 180px; padding: 20px 0; display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 12px 20px; }
+[data-layout='sides'] .ov-logos > div { width: 186px; height: 110px; } [data-layout='sides'] :is(.l4, .l5, .l6) > div { height: 64px; }
+/* 3-4 players: two in each panel, in the same corners as in Right column. */
+[data-layout='sides'].multi .ov-player { height: 537px; } [data-layout='sides'].multi .side-0, [data-layout='sides'].multi .side-1 { bottom: auto; }
+[data-layout='sides'].multi .side-2, [data-layout='sides'].multi .side-3 { top: auto; }
+[data-layout='sides'].multi .ov-player .ov-portraits { inset: auto; width: 100%; height: auto; }
+[data-layout='sides'].multi .ov-player .ov-plate { grid-template-columns: 1fr auto; border-top: 6px solid var(--accent); border-bottom: 0; padding: 0; }
+[data-layout='sides'].multi .ov-id { padding: 6px 10px; } [data-layout='sides'].multi .ov-id strong { font-size: 38px; } [data-layout='sides'].multi .ov-id strong.long { font-size: 28px; }
+[data-layout='sides'].multi .ov-id span { font-size: 22px; }
+[data-layout='sides'].multi .ov-score { grid-column: 1; width: 100%; height: 104px; font-size: 96px; }
+[data-layout='sides'].multi .ov-score:nth-child(2) { grid-column: 1 / -1; }
+[data-layout='sides'].multi .ov-wins { order: 3; grid-column: 2; display: grid; align-content: center; min-width: 84px; padding: 0 10px; }
+[data-layout='sides'].multi .ov-fields > div { gap: 2px; } [data-layout='sides'].multi .ov-player .ov-fields { padding-top: 2px; }
+[data-layout='sides'].multi .ov-field { width: 100%; height: 30px; } [data-layout='sides'].multi .ov-field > img { width: 42px; }
+[data-layout='sides'].multi .ov-field p { font-size: 21px; padding: 0 8px; white-space: nowrap; text-overflow: ellipsis; display: block; }
+[data-layout='sides'].multi.n3 .ov-player.side-0 { height: 100%; }
+
+/* Face-down battlefields and main cards show the card back at the size the layout has room for. */
+.ov-field.empty { height: auto; }
+.ov-field:not(.empty) .ov-back { flex: 1; min-height: 0; aspect-ratio: auto; }
+.team .ov-field.empty { height: 66px; } .team .ov-field .ov-back { height: 100%; aspect-ratio: auto; } .team .ov-field .ov-back img { width: 53%; height: 191%; }
+[data-layout='full'] .ov-field.empty { height: 50px; } [data-layout='full'] .team .ov-field.empty { height: 34px; }
+[data-layout='sides'] .ov-field.empty { height: 74px; } [data-layout='sides'] .team .ov-field.empty { height: 50px; } [data-layout='sides'].multi .ov-field.empty { height: 30px; }
+:is([data-layout='full'], [data-layout='sides']) .ov-field .ov-back { flex: 1; width: 100%; height: 100%; aspect-ratio: auto; }
+:is([data-layout='full'], [data-layout='sides']) .ov-field .ov-back > b { padding: 0; }
+:is([data-layout='full'], [data-layout='sides']) .ov-field .ov-back img { left: 0; top: 0; width: 56px; height: 100%; transform: none; }
+[data-layout='sides'] .ov-field .ov-back img { width: 104px; } [data-layout='sides'].multi .ov-field .ov-back img { width: 42px; }
+[data-layout='full'] .ov-portrait > .ov-back { width: 92px; margin-left: -46px; bottom: 8px; }
+[data-layout='full'] .team .ov-portrait > .ov-back { width: 74px; margin-left: -37px; }
+:is([data-layout='full'], [data-layout='sides']) .ov-spot .ov-back { width: 320px; }
+/* Teams get one line per player; what still does not fit ends in "…". */
+.team .ov-id strong.long, [data-layout='sides'] .team .ov-id strong.long { display: block; white-space: nowrap; }
+.team .ov-id strong.xlong { font-size: 22px; } [data-layout='full'] .team .ov-id strong.xlong { font-size: 27px; } [data-layout='sides'] .team .ov-id strong.xlong { font-size: 22px; }

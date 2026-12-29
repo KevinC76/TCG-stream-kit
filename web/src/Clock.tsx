@@ -18,8 +18,10 @@ export function useTimeLeft(t: Timer, skew: number) {
 
 function Running({ timer, skew }: { timer: Timer; skew: number }) {
   const left = useTimeLeft(timer, skew);
-  // The word makes the end readable without the colour.
-  return <span className={`clock ${left > 0 ? '' : 'over'}`} role="timer">{left <= 0 && <b>Time</b>}{clockText(left)}</span>;
+  // A full clock is waiting to start, not paused.
+  const look = left <= 0 ? 'over' : timer.endsAt === null && left !== timer.minutes * 60_000 ? 'paused' : '';
+  // The word makes it readable without the colour.
+  return <span className={`clock ${look}`} role="timer"><b>{clockText(left)}</b>{look && <small>{look === 'over' ? 'Time' : 'Paused'}</small>}</span>;
 }
 
 /** The round timer. Nothing at all while the timer is off. */
