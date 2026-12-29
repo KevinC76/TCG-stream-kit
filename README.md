@@ -34,6 +34,7 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 *The operator page. Here you choose the game, names, cards and logos.*
 
 > **Is your computer blocking the file?**
+> Only go on if the file came from `github.com/KevinC76/TCG-stream-kit`.
 > - Windows: click **More info**, then **Run anyway**. If Windows asks about network access for Node.js, click **Allow**.
 > - Mac: open **System Settings** > **Privacy & Security**, scroll down and click **Open Anyway**.
 
