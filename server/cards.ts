@@ -10,17 +10,22 @@ import { moveFile, readJson } from './files.ts';
 export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
 export interface CatalogCard { id: string; name: string; kind: CardKind; detail: string; source: string | null; credit?: string; colors?: string[]; life?: number }
 
-/** Raise this when the card sources or data shape change. */
+/** Raise this when the card sources or data shape change: every game is imported again. A new game does not need it. */
 export const IMPORT_VERSION = '4';
 /** Games whose card list is imported. MTG is searched online instead. */
-export const CATALOGS = ['riftbound', 'fab', 'duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush'] as const;
+export const CATALOGS = ['riftbound', 'fab', 'duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush', 'lorcana', 'yugioh'] as const;
 /** Many cards share a name here, so the set, number and other names can be searched too. */
-const BY_DETAIL: GameId[] = ['duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush'];
+const BY_DETAIL: GameId[] = ['duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush', 'lorcana', 'yugioh'];
 export const USER_AGENT = 'tcg-stream-kit/0.1';
 const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json;q=0.9,*/*;q=0.8' };
 /** The server only downloads images from each dataset's official hosts. */
-const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/, /^marvel-tcg\.janime\.cn$/];
-const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/, /^marvel-tcg\.janime\.cn$/, /^cards\.lorcast\.io$/, /^images\.ygoprodeck\.com$/];
+/** YGOPRODeck forbids hotlinking and blocks heavy use (20 requests per second): browsers never go there, and downloads start 100 ms apart. */
+const OWN_COPY = 'images.ygoprodeck.com';
+const OWN_COPY_GAP = 100;
+/** Marks the small image in an address of this server. No card ID ends like this. */
+const SMALL = '@small';
+const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif' };
 const MAX_IMAGE = 15 * 1024 * 1024;
 
 const key = (id: string) => createHash('sha1').update(id).digest('hex').slice(0, 20);
@@ -133,7 +138,8 @@ export class Cards {
 
   /**
    * Thumbnails must not wait for downloads: the browser only has 6 connections to this server,
-   * and a slow CDN would hold up searches too. Images not stored yet redirect to the CDN.
+   * and a slow CDN would hold up searches too. Images not stored yet redirect to the CDN,
+   * or to this server's own copy where the source forbids that.
    */
   thumbnail(game: GameId, id: string): { file: string } | { url: string } | null {
     const source = this.find(game, id)?.source;
@@ -141,11 +147,13 @@ export class Cards {
     if (file) return { file };
     if (!source || !URL.canParse(source)) return null;
     void this.image(game, id, true);
+    if (new URL(source).hostname === OWN_COPY) return { url: `/img/card/${game}/${encodeURIComponent(id + SMALL)}` };
     return { url: smallSource(source) };
   }
 
   /** Path of the cached image file; downloaded once, on first request. */
   image(game: GameId, id: string, small = false): Promise<string | null> {
+    if (id.endsWith(SMALL)) return this.image(game, id.slice(0, -SMALL.length), true);
     const card = this.find(game, id);
     const name = this.fileName(game, id, card?.source, small);
     const ready = this.cached(name);
@@ -174,12 +182,29 @@ export class Cards {
     }, 1000).unref();
   }
 
+  private ownCopyNext = 0;
+  private ownCopyDown = 0;
+  /** After a failure the gallery stops asking for a while. A full image is one deliberate click, so it may still try. */
+  private async ownCopyTurn(small: boolean) {
+    const check = () => { if (small && Date.now() < this.ownCopyDown) throw new Error('waiting before asking the source again'); };
+    check();
+    const now = Date.now();
+    const at = this.ownCopyNext = Math.max(now, this.ownCopyNext + OWN_COPY_GAP);
+    await new Promise((r) => setTimeout(r, at - now));
+    check();
+  }
+
   private async download(source: string, name: string) {
     const url = new URL(source);
     if (url.protocol !== 'https:' || !IMAGE_HOSTS.some((h) => h.test(url.hostname))) throw new Error(`host not allowed: ${url.hostname}`);
     if (url.hostname === 'cmsassets.rgpub.io') { if (!url.searchParams.has('w')) url.searchParams.set('w', '744'); url.searchParams.set('fm', 'webp'); }
     if (url.hostname === 'static.wikia.nocookie.net' && !url.pathname.includes('/revision/')) url.pathname += '/revision/latest/scale-to-width-down/744';
-    const res = await fetch(url, { headers: HEADERS, redirect: 'error', signal: AbortSignal.timeout(20000) });
+    const own = url.hostname === OWN_COPY;
+    const small = own && url.pathname.includes('/cards_small/');
+    if (own) await this.ownCopyTurn(small);
+    // The browser waits for these small images, so a source that hangs is given up sooner.
+    const res = await fetch(url, { headers: HEADERS, redirect: 'error', signal: AbortSignal.timeout(small ? 5000 : 20000) }).catch((err) => { if (own) this.ownCopyDown = Date.now() + 30_000; throw err; });
+    if (own && (res.status === 403 || res.status === 429 || res.status >= 500)) this.ownCopyDown = Date.now() + 30_000;
     const bytes = Buffer.from(await res.arrayBuffer());
     const ext = sniff(bytes);
     if (!res.ok || !ext || !isWhole(bytes) || bytes.length > MAX_IMAGE) throw new Error(`invalid response (${res.status})`);
@@ -204,7 +229,8 @@ export class Cards {
 
   private async place(bytes: Buffer, prefix: string) {
     const ext = sniff(bytes);
-    if (!ext) throw new Error('The file must be a PNG, JPG or WebP image.');
+    // AVIF is only accepted from card sources: older phones and browsers cannot show it.
+    if (!ext || ext === 'avif') throw new Error('The file must be a PNG, JPG or WebP image.');
     if (!isWhole(bytes)) throw new Error('The image file is incomplete. Save it again, then retry the upload.');
     const file = `${prefix}-${randomUUID()}.${ext}`;
     const staged = join(this.dir, 'tmp', file);
@@ -319,6 +345,7 @@ function smallSource(source: string) {
   if (url.hostname === 'cmsassets.rgpub.io') { url.searchParams.set('w', '240'); url.searchParams.set('fm', 'webp'); }
   else if (url.hostname === 'static.wikia.nocookie.net') url.pathname += '/revision/latest/scale-to-width-down/240';
   else if (url.hostname === 'marvel-tcg.janime.cn') url.search = url.search.replace('/w/960/', '/w/240/');
+  else if (url.hostname === OWN_COPY) url.pathname = url.pathname.replace('/cards/', '/cards_small/');
   else url.pathname = url.pathname.replace('/large/', '/small/').replace(/^(\/pokemon\/.+)\/large$/, '$1/small').replace('_hires.png', '.png');
   return url.href;
 }
@@ -330,6 +357,7 @@ export function sniff(b: Buffer): string | null {
   if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
   if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  if (b.toString('latin1', 4, 12) === 'ftypavif') return 'avif';
   return null;
 }
 
@@ -350,5 +378,22 @@ export function isWhole(b: Buffer): boolean {
   const type = sniff(b);
   if (type === 'png') return b.lastIndexOf('IEND') > 0;
   if (type === 'jpg') return b.lastIndexOf(Buffer.from([0xff, 0xd9])) > Math.max(2, b.length - 65_536);
+  if (type === 'avif') return isWholeAvif(b);
   return type === 'webp' && b.readUInt32LE(4) + 8 <= b.length;
+}
+
+/** AVIF is a row of boxes that each start with their length: all must fit, and the picture needs its description (meta) and its data (mdat). */
+function isWholeAvif(b: Buffer): boolean {
+  const found = new Set<string>();
+  let at = 0;
+  while (at + 8 <= b.length) {
+    const long = b.readUInt32BE(at) === 1;
+    if (long && at + 16 > b.length) return false;
+    const size = long ? Number(b.readBigUInt64BE(at + 8)) : b.readUInt32BE(at);
+    // 0 means "until the end of the file", which would hide a cut-off download.
+    if (size < (long ? 16 : 8) || at + size > b.length) return false;
+    found.add(b.toString('latin1', at + 4, at + 8));
+    at += size;
+  }
+  return at === b.length && found.has('meta') && found.has('mdat');
 }

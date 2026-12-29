@@ -96,7 +96,7 @@ Shows the card that is being played, large, on the right of the stream.
 2. Click a card. It appears on the stream right away.
 3. Click **Turn face down** when it is no longer needed, or simply click the next card.
 
-For Duel Masters, Pokémon, One Piece, Gundam and Marvel Hero Rush you can also search by set or number, for example `pikachu 151` or `OP01-001`. Magic cards are searched online, so that needs internet.
+For Duel Masters, Pokémon, One Piece, Gundam, Marvel Hero Rush and Disney Lorcana you can also search by set or number, for example `pikachu 151` or `OP01-001`. For Yu-Gi-Oh! you can add the card type or the 8-digit number printed on the card, for example `dragon fusion`. Magic cards are searched online, so that needs internet.
 
 **Upload your own image** adds a card that is missing. **Replace image**, under a card, changes its picture (not for Magic).
 
@@ -116,6 +116,8 @@ The addresses to type on the players' phones and in OBS.
 | One Piece | `/score/one-piece` |
 | Gundam | `/score/gundam` |
 | Marvel Hero Rush | `/score/hero-rush` |
+| Disney Lorcana | `/score/lorcana` |
+| Yu-Gi-Oh! | `/score/yugioh` |
 
 ![The score page on three phones](images/phones.jpg)
 

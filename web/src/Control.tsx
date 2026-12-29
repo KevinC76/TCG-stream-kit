@@ -90,7 +90,7 @@ export function Control() {
       <footer>
         <Credit />
         <p>TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>
-        <p>Unofficial fan project. Cards and artwork belong to Riot Games, Legend Story Studios, Wizards of the Coast, Takara Tomy, Nintendo/Creatures/GAME FREAK, Bandai, Eiichiro Oda/Shueisha/Toei Animation, SOTSU/SUNRISE, MARVEL and JASON/CardFun.</p>
+        <p>Unofficial fan project. Cards and artwork belong to Riot Games, Legend Story Studios, Wizards of the Coast, Takara Tomy, Nintendo/Creatures/GAME FREAK, Bandai, Eiichiro Oda/Shueisha/Toei Animation, SOTSU/SUNRISE, MARVEL, JASON/CardFun, Disney, Ravensburger and Studio Dice/SHUEISHA, TV TOKYO, KONAMI.</p>
       </footer>
       <Confirm ask={ask} enabled={m.operator} onClose={() => setAsk(null)} />
       <dialog ref={dialog} onClose={() => setPicking(null)} aria-label="Choose a card">

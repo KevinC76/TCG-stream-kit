@@ -66,7 +66,7 @@ The **Show waiting screen** button does not cover these two. Make a scene with `
 
 - The player bars use 3/4 of the screen width. The right quarter is for the card with the logos below it. If you set up OBS by hand, put a dark colour source at the back and make the table camera 1440 x 810 at the top left.
 - Upload up to 6 logos at once in the Match section. Empty edges are trimmed and the size is adjusted automatically.
-- When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana, civilization, energy type or card colour. For Duel Masters, Pokémon, One Piece, Gundam and Marvel Hero Rush you can also search by set or card number, for example `pikachu 151` or `OP01-001`. Two colours mean cards that have both. Filters work without typing a name.
+- When searching for a spotlight card, click the colour logos to filter by domain, pitch, mana, civilization, energy type, ink, attribute or card colour. For Duel Masters, Pokémon, One Piece, Gundam, Marvel Hero Rush and Disney Lorcana you can also search by set or card number, for example `pikachu 151` or `OP01-001`. For Yu-Gi-Oh! you can add the card type or the 8-digit number printed on the card. Two colours mean cards that have both. Filters work without typing a name.
 - **Waiting screen** on the operator page covers the match with the players' heroes, names, round and round wins. Pick a headline, and add a video per hero if you have one. A hero without a video shows its card in motion.
 - `/control` can be open on several laptops at once. Changes and uploads from one appear on the others right away.
 - Choose the **Format** in the Match section. Changing it resets the score and game wins.
