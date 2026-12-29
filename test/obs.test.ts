@@ -14,7 +14,7 @@ import { MULTI_SCENE, SCENES, type ObsStatus } from '../shared/scenes.ts';
 
 const PIN = '123456';
 const root = join(import.meta.dirname, '..');
-const [MATCH, CASTER, WAITING] = [SCENES.match.obs, SCENES.caster.obs, SCENES.waiting.obs];
+const [MATCH, CASTER, WAITING, METAGAME, BRACKET] = [SCENES.match.obs, SCENES.caster.obs, SCENES.waiting.obs, SCENES.metagame.obs, SCENES.bracket.obs];
 type Fake = Awaited<ReturnType<typeof fakeObs>>;
 
 /** Scenes as the released version makes them. */
@@ -77,12 +77,12 @@ test('an empty OBS on Windows: one Send makes every scene, a second one changes 
   obs.inputs.set('My mic', { kind: 'wasapi', settings: {} });
   const app = await start(t, obs);
   await app.online();
-  assert.equal(app.last().unsent.filter((l) => /^Scene/.test(l)).length, 4);
+  assert.equal(app.last().unsent.filter((l) => /^Scene/.test(l)).length, 6);
   const first = await app.send('ask');
   assert.deepEqual([first.code, first.body.unsent, first.body.needsBrowserSource, first.body.busy], [200, [], false, false]);
-  assert.deepEqual([...obs.scenes.keys()], ['Scene', MATCH, MULTI_SCENE, CASTER, WAITING]);
-  assert.deepEqual([MATCH, MULTI_SCENE, CASTER, WAITING].map(obs.names), [LAYERS, LAYERS, [SOURCES.casterBackground, SOURCES.caster], [SOURCES.waiting]]);
-  assert.deepEqual([SOURCES.background, SOURCES.overlay, SOURCES.casterBackground, SOURCES.caster, SOURCES.waiting].map((n) => obs.inputs.get(n)!.settings.url.replace('http://localhost:0', '')), ['/background/match', '/overlay', '/background/caster', '/caster', '/waiting']);
+  assert.deepEqual([...obs.scenes.keys()], ['Scene', MATCH, MULTI_SCENE, CASTER, WAITING, METAGAME, BRACKET]);
+  assert.deepEqual([MATCH, MULTI_SCENE, CASTER, WAITING, METAGAME, BRACKET].map(obs.names), [LAYERS, LAYERS, [SOURCES.casterBackground, SOURCES.caster], [SOURCES.waiting], [SOURCES.metagame], [SOURCES.bracket]]);
+  assert.deepEqual([SOURCES.background, SOURCES.overlay, SOURCES.casterBackground, SOURCES.caster, SOURCES.waiting, SOURCES.metagame, SOURCES.bracket].map((n) => obs.inputs.get(n)!.settings.url.replace('http://localhost:0', '')), ['/background/match', '/overlay', '/background/caster', '/caster', '/waiting', '/metagame', '/bracket']);
   assert.deepEqual([obs.place(MATCH, SOURCES.camera), obs.place(MULTI_SCENE, SOURCES.camera)], [[0, 1440, 0, 810], [0, 1440, 237, 594]]);
   assert.ok([...obs.scenes.values()].flat().every((i) => i.sceneItemEnabled));
   assert.deepEqual(first.body.cameras, [{ id: 'c920', name: 'Logitech C920' }, { id: 'ft', name: 'FaceTime' }]);
@@ -110,7 +110,7 @@ test('an empty OBS on a Mac: the first Browser source is asked for, then Send fi
   await wait('the page notices the new source', () => !app.last().needsBrowserSource);
   const second = await app.send('ask');
   assert.deepEqual([second.code, second.body.unsent], [200, []]);
-  assert.deepEqual([MATCH, MULTI_SCENE, CASTER, WAITING].map(obs.names), [LAYERS, LAYERS, [SOURCES.casterBackground, SOURCES.caster], [SOURCES.waiting]]);
+  assert.deepEqual([MATCH, MULTI_SCENE, CASTER, WAITING, METAGAME, BRACKET].map(obs.names), [LAYERS, LAYERS, [SOURCES.casterBackground, SOURCES.caster], [SOURCES.waiting], [SOURCES.metagame], [SOURCES.bracket]]);
   assert.deepEqual([obs.inputs.get(SOURCES.overlay)!.settings.width, obs.place(MATCH, SOURCES.overlay)], [1920, [0, 1920, 0, 1080]]);
 });
 
@@ -126,6 +126,7 @@ test('scenes of the released version are upgraded: no duplicates, same camera, b
   assert.deepEqual(obs.names(MATCH), [SOURCES.backdrop, ...LAYERS, 'Shop logo']);
   assert.deepEqual(obs.names(MULTI_SCENE), [SOURCES.backdrop, ...LAYERS]);
   assert.deepEqual(obs.names(WAITING), [SOURCES.backdrop, SOURCES.waiting]);
+  assert.deepEqual([METAGAME, BRACKET].map((s) => [obs.names(s), obs.place(s, obs.names(s)[0])]), [[[SOURCES.metagame], [0, 1920, 0, 1080]], [[SOURCES.bracket], [0, 1920, 0, 1080]]]);
   assert.equal(obs.inputs.get(SOURCES.camera)!.settings.video_device_id, 'ft');
   assert.ok(!obs.changes.some((c) => c.type === 'SetInputSettings'), 'the camera is not restarted');
 });
@@ -282,7 +283,7 @@ test('two operators press Send at the same time: every scene is made once', asyn
   await app.online();
   const both = await Promise.all([app.send('ask'), app.send('ask')]);
   assert.deepEqual(both.map((r) => [r.code, r.body.unsent]), [[200, []], [200, []]]);
-  assert.deepEqual([obs.names(MATCH), obs.changes.filter((c) => c.type === 'CreateScene').length], [LAYERS, 4]);
+  assert.deepEqual([obs.names(MATCH), obs.changes.filter((c) => c.type === 'CreateScene').length], [LAYERS, 6]);
   assert.ok(app.pushed.some((s) => s.busy) && !app.last().busy);
 });
 

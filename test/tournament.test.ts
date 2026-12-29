@@ -79,3 +79,8 @@ test('chart: ten decks plus Other, and shares', () => {
   assert.equal(chart.rows.reduce((n, r) => n + r.count, 0) + chart.other, metagame!.total);
   assert.deepEqual([share(22, 100), share(1, 64), share(1, 1), share(1, 20)], ['22%', '1.6%', '100%', '5%']);
 });
+
+test('a match number that is not a number changes nothing', () => {
+  const s = start(4);
+  for (const type of ['bracketWin', 'bracketTable']) for (const [round, match] of [['map', 'length'], ['0', '0'], [0.5, 0], [null, 0]]) assert.equal(reduce(s, { type, round, match, side: 0 } as any), s);
+});
