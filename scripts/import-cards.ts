@@ -229,6 +229,44 @@ async function heroRush(): Promise<CatalogCard[]> {
   });
 }
 
+/** Special prints of cards that also have a regular one. */
+const LORCANA_SPECIAL = ['Promo', 'Enchanted', 'Epic', 'Iconic'];
+/** One entry per card. Reprints share a name, but sets can spell it with other capitals or apostrophes. */
+async function lorcana(): Promise<CatalogCard[]> {
+  const { results } = await json('https://api.lorcast.com/v0/sets');
+  const found = new Map<string, { special: boolean; card: CatalogCard }>();
+  for (const set of results) {
+    // Grey "for beta test only" prints that no store plays with; they would come first in every search.
+    if (set.name === 'Format Coconut') continue;
+    // Lorcast asks for 50-100 ms between requests.
+    await new Promise((r) => setTimeout(r, 100));
+    for (const c of await json(`https://api.lorcast.com/v0/sets/${encodeURIComponent(set.code)}/cards`)) {
+      const name = c.version ? `${c.name} - ${c.version}` : c.name;
+      // Quotes stay: Ariel - "Spectacular Singer" is another card than Ariel - Spectacular Singer.
+      const id = `lor-${name.toLowerCase().replace(/[^\p{L}\p{N}"]+/gu, '-')}`.slice(0, 150);
+      const special = LORCANA_SPECIAL.includes(c.rarity);
+      const prev = found.get(id);
+      if (prev && (special || !prev.special)) continue;
+      found.set(id, { special, card: {
+        id, name, kind: 'card', detail: `${(c.type ?? []).join(' ')} · ${set.name} · ${c.collector_number}`, source: c.image_uris?.digital?.large ?? null, credit: c.illustrators?.join(', '),
+        colors: (c.inks?.length ? c.inks : c.ink ? [c.ink] : []).map((i: string) => i.toLowerCase()),
+      } });
+    }
+  }
+  return [...found.values()].map((f) => f.card);
+}
+
+/** The whole list is one request of about 21 MB. Images are only downloaded when a card is seen, see OWN_COPY in server/cards.ts. */
+async function yugioh(): Promise<CatalogCard[]> {
+  const { data } = JSON.parse(await text('https://db.ygoprodeck.com/api/v7/cardinfo.php')) as { data: any[] };
+  // "???" stands for a card that a player kept secret in a published deck list.
+  return data.filter((c) => c.type !== 'Token' && c.type !== 'Skill Card' && c.name !== '???').map((c): CatalogCard => ({
+    // The passcode is printed on the card with 8 digits.
+    id: String(c.id), name: c.name, kind: 'card', detail: `${c.humanReadableCardType ?? c.type} · ${c.race} · ${String(c.id).padStart(8, '0')}`, source: c.card_images?.[0]?.image_url ?? null,
+    colors: c.type === 'Spell Card' ? ['spell'] : c.type === 'Trap Card' ? ['trap'] : c.attribute ? [c.attribute.toLowerCase()] : [],
+  }));
+}
+
 const BACKS: Record<string, string> = {
   riftbound: 'https://raw.githubusercontent.com/AmphiBlocks/Riftbound-TTS/HEAD/Sleeves/Riftbound_CardBack_Blue.png',
   fab: 'https://images.talishar.net/public/cardimages/english/CardBack.webp',
@@ -236,6 +274,8 @@ const BACKS: Record<string, string> = {
   'duel-masters': 'https://upload.wikimedia.org/wikipedia/en/b/b2/Duel_Masters_cardback.jpg',
   pokemon: 'https://tcg.pokemon.com/assets/img/global/tcg-card-back-2x.jpg',
   'one-piece': 'https://raw.githubusercontent.com/BAA-Studios/MOOgiwara/HEAD/client/public/cards/optcg_card_back.jpg',
+  lorcana: 'https://upload.wikimedia.org/wikipedia/en/2/25/Lorcana_Card_Back.png',
+  yugioh: 'https://images.ygoprodeck.com/images/cards/back_high.jpg',
 };
 
 const wiki = (path: string) => `https://static.wikia.nocookie.net/duelmasters/images/${path}/revision/latest/scale-to-width-down/128`;
@@ -244,6 +284,9 @@ const MTG_ICONS = Object.fromEntries([...'wubrgc'].map((c) => [c, `https://svgs.
 
 const PK_ICONS = Object.fromEntries(Object.entries({ grass: 'grass', fire: 'fire', water: 'water', lightning: 'electric', psychic: 'psychic', fighting: 'fighting', darkness: 'dark', metal: 'steel', dragon: 'dragon', fairy: 'fairy', colorless: 'normal' })
   .map(([id, file]) => [id, `https://raw.githubusercontent.com/partywhale/pokemon-type-icons/HEAD/icons/${file}.svg`]));
+
+const YGO_ICONS = Object.fromEntries(Object.entries({ dark: 'd/de/DARK', light: '3/39/LIGHT', earth: 'a/a1/EARTH', water: '4/40/WATER', fire: 'd/d6/FIRE', wind: '0/01/WIND', divine: '7/7c/DIVINE', spell: '0/09/SPELL', trap: '2/28/TRAP' })
+  .map(([id, path]) => [id, `https://img.yugipedia.com/${path}.svg`]));
 
 /** Logos for the colour filter. If they fail, the app uses coloured circles. */
 async function icons(game: string, urls: Record<string, string>) {
@@ -270,13 +313,13 @@ async function backs() {
   }));
 }
 
-const jobs = { riftbound, fab, 'duel-masters': duelMasters, pokemon, 'one-piece': onePiece, gundam, 'hero-rush': heroRush };
+const jobs = { riftbound, fab, 'duel-masters': duelMasters, pokemon, 'one-piece': onePiece, gundam, 'hero-rush': heroRush, lorcana, yugioh };
 let failed = false;
 const versionFile = join(out, 'versions.json');
 const versions = readJson<Record<string, string>>(versionFile, {});
 /** `npm run cards -- duel-masters` updates a single game. */
 const only = process.argv.slice(2).filter((a) => a in jobs);
-await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_ICONS), icons('pokemon', PK_ICONS), ...Object.entries(jobs).filter(([game]) => !only.length || only.includes(game)).map(async ([game, run]) => {
+await Promise.all([backs(), icons('mtg', MTG_ICONS), icons('duel-masters', DM_ICONS), icons('pokemon', PK_ICONS), icons('yugioh', YGO_ICONS), ...Object.entries(jobs).filter(([game]) => !only.length || only.includes(game)).map(async ([game, run]) => {
   try {
     const list = await run();
     if (!list.length) throw new Error('empty list');

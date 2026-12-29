@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { randomInt } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readJson, writeAtomic } from './files.ts';
-import { MAX_SCORE, initialState, reduce, restore, type Action, type GameId, type MatchState } from '../shared/game.ts';
+import { initialState, maxScore, reduce, restore, type Action, type GameId, type MatchState } from '../shared/game.ts';
+import { undoTimer } from '../shared/timer.ts';
 
 const HISTORY = 100;
 const SAVE_DELAY_MS = 100;
@@ -64,6 +65,8 @@ export class Store {
       if (last) addTap(last.taps, { game, side, delta: next.boards[game].scores[side] - this.state.boards[game].scores[side] });
       return this.commit(next);
     }
+    // The clock keeps going when the operator takes back a score.
+    if (action.type === 'timer') return this.commit(next);
     const key = action.type === 'score' ? `${action.game}|${action.side}` : null;
     const now = Date.now();
     // Quick operator taps on the same side count as one Undo step.
@@ -83,10 +86,12 @@ export class Store {
       // After "Swap sides", side 0 is the player who used to be on side 1.
       const side = step.swapped ? 1 - tap.side : tap.side;
       const board = boards[tap.game];
-      boards[tap.game] = { ...board, scores: board.scores.map((n, i) => (i === side ? Math.min(MAX_SCORE, Math.max(0, n + tap.delta)) : n)) };
+      boards[tap.game] = { ...board, scores: board.scores.map((n, i) => (i === side ? Math.min(maxScore(tap.game), Math.max(0, n + tap.delta)) : n)) };
       if (earlier) addTap(earlier.taps, { ...tap, side });
     }
-    this.commit({ ...step.state, boards });
+    const { game, timer } = this.state;
+    const switched = step.state.game !== game || step.state.boards[game].format !== this.state.boards[game].format;
+    this.commit({ ...step.state, boards, timer: switched ? undoTimer(timer, step.state.timer, Date.now()) : timer });
   }
 
   private commit(next: MatchState) {

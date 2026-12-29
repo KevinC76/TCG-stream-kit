@@ -1,5 +1,6 @@
 /** Match state and the rules for changing it. Shared by the server, web and tests. */
 import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
+import { newTimer, reduceTimer, restoreTimer, timerFor, type Timer, type TimerAction } from './timer.ts';
 
 /** target = the score counts up to a number that wins the game. hold = holding + or − changes the score by 5. note = explains the number on the overlay. */
 export const GAMES = {
@@ -15,7 +16,15 @@ export const GAMES = {
   gundam: { label: 'Gundam', counter: 'Shields', battlefield: false, target: false, ko: false, hold: false, note: 'shields left' },
   // Rush Points count up; an empty deck also ends the game, which the operator records with Win game.
   'hero-rush': { label: 'Marvel Hero Rush', counter: 'Rush Points', battlefield: false, target: true, ko: false, hold: false, note: 'Rush Points' },
+  lorcana: { label: 'Disney Lorcana', counter: 'Lore', battlefield: false, target: true, ko: false, hold: false, note: 'lore' },
+  yugioh: { label: 'Yu-Gi-Oh!', counter: 'Life Points', battlefield: false, target: false, ko: false, hold: false, note: '' },
 } as const;
+
+/** Games with scores in the thousands: phones and the operator type an amount instead of tapping + and −. */
+export const isBigScore = (game: GameId) => game === 'yugioh';
+export const maxScore = (game: GameId) => (isBigScore(game) ? 99_999 : 999);
+/** Largest change one tap or typed amount may make. */
+const maxDelta = (game: GameId) => (isBigScore(game) ? 99_999 : 50);
 
 export type GameId = keyof typeof GAMES;
 export const GAME_IDS = Object.keys(GAMES) as GameId[];
@@ -64,10 +73,13 @@ export interface MatchState {
   logos: string[];
   /** on = the waiting screen covers the whole overlay. */
   waiting: { on: boolean; title: string };
+  /** Not part of Undo: taking back a score must not turn back the clock. */
+  timer: Timer;
 }
 
 export type Action =
-  | { type: 'score'; game: GameId; side: number; delta: number }
+  /** `from`: only counts while the score is still this, so two phones pressing Half together halve it once. */
+  | { type: 'score'; game: GameId; side: number; delta: number; from?: number }
   | { type: 'setScore'; game: GameId; side: number; value: number }
   | { type: 'setGame'; game: GameId }
   | { type: 'setFormat'; format: string }
@@ -89,9 +101,9 @@ export type Action =
   | { type: 'spotlightMode'; mode: SpotMode }
   | { type: 'waiting'; on?: boolean; title?: string }
   | { type: 'addLogo'; url: string }
-  | { type: 'removeLogo'; url: string };
+  | { type: 'removeLogo'; url: string }
+  | TimerAction;
 
-export const MAX_SCORE = 999;
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const isInt = (v: unknown): v is number => Number.isInteger(v);
 const text = (v: unknown, max = 40) => (typeof v === 'string' ? v.slice(0, max) : null);
@@ -128,6 +140,7 @@ export function initialState(): MatchState {
     spotlight: closed(),
     logos: [],
     waiting: { on: false, title: WAITING_TITLES[0] },
+    timer: newTimer(FORMATS.riftbound[0].minutes),
   };
 }
 
@@ -161,7 +174,7 @@ export function restore(saved: any): MatchState {
       format: fresh.format,
       players: clamp(num(old.players, fresh.players), 2, MAX_SEATS),
       start: num(old.start, fresh.start), target: num(old.target, fresh.target), winsNeeded: num(old.winsNeeded, fresh.winsNeeded),
-      scores: fresh.scores.map((d, i) => clamp(num(old.scores?.[i], d), 0, MAX_SCORE)), characters: pad(old.characters, fresh.characters), 
+      scores: fresh.scores.map((d, i) => clamp(num(old.scores?.[i], d), 0, maxScore(g))), characters: pad(old.characters, fresh.characters), 
       // Older versions stored one battlefield per player.
       battlefields: fresh.battlefields.map((empty, i) => { const v = old.battlefields?.[i]; return pad(Array.isArray(v) ? v : [v], empty); }),
     };
@@ -177,6 +190,8 @@ export function restore(saved: any): MatchState {
     boards,
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: mode === 'show' ? 'show' : 'back' },
     waiting: { on: saved.waiting?.on === true, title: text(saved.waiting?.title, 60) ?? base.waiting.title },
+    // An update must not put a clock on a stream that never had one.
+    timer: saved.timer ? restoreTimer(saved.timer) : { ...timerFor(base.timer, 0, formatOf(saved.game, boards[saved.game as GameId].format).minutes), enabled: false, byFormat: false },
   };
 }
 
@@ -195,7 +210,7 @@ function cleanCard(v: unknown): CardRef | null {
 }
 
 /** Returns a new state, or the same one if the action is invalid or changes nothing. */
-export function reduce(s: MatchState, a: Action): MatchState {
+export function reduce(s: MatchState, a: Action, now = Date.now()): MatchState {
   const { board, format, sides } = table(s);
   const seats = board.players;
   const withBoard = (patch: Partial<Board>): MatchState => ({ ...s, boards: { ...s.boards, [s.game]: { ...board, ...patch } } });
@@ -205,21 +220,22 @@ export function reduce(s: MatchState, a: Action): MatchState {
   switch (a.type) {
     case 'score': {
       // A score page for an inactive game must not change the overlay.
-      if (a.game !== s.game || !isSide(a.side) || !isInt(a.delta) || Math.abs(a.delta) > 50) return s;
-      const value = clamp(board.scores[a.side] + a.delta, 0, MAX_SCORE);
+      if (a.game !== s.game || !isSide(a.side) || !isInt(a.delta) || Math.abs(a.delta) > maxDelta(s.game)) return s;
+      if (a.from !== undefined && a.from !== board.scores[a.side]) return s;
+      const value = clamp(board.scores[a.side] + a.delta, 0, maxScore(s.game));
       return value === board.scores[a.side] ? s : withBoard({ scores: put(board.scores, a.side, value) });
     }
     case 'setScore':
       if (a.game !== s.game || !isSide(a.side) || !isInt(a.value)) return s;
-      return withBoard({ scores: put(board.scores, a.side, clamp(a.value, 0, MAX_SCORE)) });
+      return withBoard({ scores: put(board.scores, a.side, clamp(a.value, 0, maxScore(s.game))) });
     case 'setGame':
-      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed() };
+      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed(), timer: timerFor(s.timer, now, formatOf(a.game, s.boards[a.game].format).minutes) };
     case 'setFormat': {
       const next = findFormat(s.game, a.format);
       if (!next || next.id === board.format) return s;
       // Chosen cards are kept; the score and game wins start over.
       const fresh = { ...newBoard(next), characters: board.characters, battlefields: board.battlefields };
-      return { ...withBoard({ ...fresh, scores: starts(s.game, fresh) }), gameWins: fill(0) };
+      return { ...withBoard({ ...fresh, scores: starts(s.game, fresh) }), gameWins: fill(0), timer: timerFor(s.timer, now, next.minutes) };
     }
     case 'setName': {
       const name = text(a.name);
@@ -237,7 +253,7 @@ export function reduce(s: MatchState, a: Action): MatchState {
       }
       if (a.field === 'target') return withBoard({ target: clamp(a.value, 1, 99) });
       if (a.field === 'players' && !format.team) return withBoard({ players: clamp(a.value, 2, MAX_SEATS) });
-      if (a.field === 'start' && !GAMES[s.game].target) return withBoard({ start: clamp(a.value, 1, MAX_SCORE) });
+      if (a.field === 'start' && !GAMES[s.game].target) return withBoard({ start: clamp(a.value, 1, maxScore(s.game)) });
       return s;
     case 'setWins':
       if (!isSide(a.side) || !isInt(a.value)) return s;
@@ -310,6 +326,10 @@ export function reduce(s: MatchState, a: Action): MatchState {
     }
     case 'removeLogo':
       return s.logos.includes(a.url) ? { ...s, logos: s.logos.filter((u) => u !== a.url) } : s;
+    case 'timer': {
+      const timer = reduceTimer(s.timer, a, now);
+      return timer === s.timer ? s : { ...s, timer };
+    }
     default:
       return s;
   }
@@ -320,7 +340,7 @@ export interface Motion { file: string; url: string; focus: number }
 
 export type ClientMessage = { type: 'auth'; pin: string } | { type: 'undo' } | { type: 'action'; action: Action };
 export type ServerMessage =
-  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string; /** Hero video per seat for the active game. */ motions: (Motion | null)[] }
+  | { type: 'state'; state: MatchState; canUndo: boolean; library: number; build: string; /** Server time in ms, for the timer. */ now: number; /** Hero video per seat for the active game. */ motions: (Motion | null)[] }
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
-  | { type: 'heartbeat' };
+  | { type: 'heartbeat'; now: number };

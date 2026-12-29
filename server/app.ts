@@ -23,7 +23,8 @@ export function lanAddresses(): string[] {
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
 export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string }) {
-  const app = Fastify({ bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
+  // A browser keeps spare connections open. Without this the old server would live on after a restart, and answer on them.
+  const app = Fastify({ forceCloseConnections: true, bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
   const store = new Store(opts.dataDir);
   const cards = new Cards(opts.dataDir);
   const clients = new Set<WebSocket>();
@@ -55,7 +56,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
-  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
+  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, now: Date.now(), motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
   const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
   store.onChange(broadcast);
 
@@ -65,10 +66,10 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (!alive.has(ws)) { ws.terminate(); continue; }
       alive.delete(ws);
       ws.ping();
-      send(ws, { type: 'heartbeat' });
+      send(ws, { type: 'heartbeat', now: Date.now() });
     }
   }, HEARTBEAT_MS);
-  app.addHook('onClose', async () => { clearInterval(heartbeat); for (const ws of clients) ws.terminate(); await store.flush(); });
+  app.addHook('onClose', async () => { clearInterval(heartbeat); cards.stop(); for (const ws of clients) ws.terminate(); await store.flush(); });
 
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
   await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1, fields: 8 } });
@@ -96,7 +97,10 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (msg.type === 'action' && msg.action && typeof msg.action === 'object') {
         // Without a PIN, only adding or subtracting score is allowed.
         if (msg.action.type !== 'score' && !operator) return send(ws, { type: 'error', message: 'Operator PIN required.' });
-        return store.dispatch(msg.action, !operator);
+        store.dispatch(msg.action, !operator);
+        // The card on stream must not wait behind the gallery's pictures.
+        if (operator && (msg.action.type === 'spotlight' || msg.action.type === 'setCard') && msg.action.card) cards.want(store.state.game, String(msg.action.card.id));
+        return;
       }
       if (msg.type === 'undo') return operator ? store.undo() : send(ws, { type: 'error', message: 'Operator PIN required.' });
     });

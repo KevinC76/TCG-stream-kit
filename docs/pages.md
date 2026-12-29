@@ -37,7 +37,7 @@ Everything on the stream is controlled here. Type the PIN shown in the **Start**
 ### Top bar
 
 - **Game names:** switch the table to another game. Game wins go back to 0.
-- **P1, P2, Match, Waiting, Cards:** jump to that part of the page.
+- **P1, P2, Match, Timer, Waiting, Cards:** jump to that part of the page.
 - **Undo:** takes back the last operator action. Taps from the players' phones are kept.
 - **Connected:** shows whether this page is in touch with the scoreboard.
 
@@ -96,7 +96,7 @@ Shows the card that is being played, large, on the right of the stream.
 2. Click a card. It appears on the stream right away.
 3. Click **Turn face down** when it is no longer needed, or simply click the next card.
 
-For Duel Masters, Pokémon, One Piece, Gundam and Marvel Hero Rush you can also search by set or number, for example `pikachu 151` or `OP01-001`. Magic cards are searched online, so that needs internet.
+For Duel Masters, Pokémon, One Piece, Gundam, Marvel Hero Rush and Disney Lorcana you can also search by set or number, for example `pikachu 151` or `OP01-001`. For Yu-Gi-Oh! you can add the card type or the 8-digit number printed on the card, for example `dragon fusion`. Magic cards are searched online, so that needs internet.
 
 **Upload your own image** adds a card that is missing. **Replace image**, under a card, changes its picture (not for Magic).
 
@@ -116,6 +116,8 @@ The addresses to type on the players' phones and in OBS.
 | One Piece | `/score/one-piece` |
 | Gundam | `/score/gundam` |
 | Marvel Hero Rush | `/score/hero-rush` |
+| Disney Lorcana | `/score/lorcana` |
+| Yu-Gi-Oh! | `/score/yugioh` |
 
 ![The score page on three phones](images/phones.jpg)
 
@@ -162,6 +164,39 @@ The **Show waiting screen** button does not cover these two. Use `/waiting` in a
 Always shows the waiting screen, whether or not it is on in the overlay. Use it as a preview, or in the OBS scene **TCG Waiting Screen**.
 
 It shows the event, headline, round and format at the top; each player's hero, name, round wins and game wins below; and your logos at the bottom. All of it comes from the operator page. With 3 or 4 players the screen is split into columns.
+
+## Round timer
+
+Set on the operator page, under **Timer** in the top bar. The time shows in the middle of the overlay, next to the headline on the waiting screen, and small on the players' phones.
+
+| Control | What it does |
+| --- | --- |
+| **Use timer** | Off hides the timer on every screen and leaves no empty space. It also pauses the clock. |
+| **Start**, **Pause** | Runs or stops the clock. |
+| **Reset** | Stops the clock and puts back the full length. |
+| **−1 min**, **+1 min** | Changes the time left, also while the clock runs. |
+| **Length in minutes** | 1 to 240. A new length also resets the clock. |
+
+- At the end the clock shows **TIME 0:00** in red. The score and rounds do not change by themselves.
+- Each format brings its own round time. Choosing another format or game sets it, unless a clock is in use: that one keeps its time, and the new length applies after **Reset**.
+- Top cuts without a time limit, such as in Disney Lorcana and Yu-Gi-Oh!, hide the timer, also when a clock is running or paused. It comes back with the next timed format. If you turned the timer off yourself, it stays off.
+- **Undo**, **Win round** and **New match** do not change a clock in use. Undo of a wrong game or format also puts its round time back.
+- After an update from a version without a timer, it starts switched off.
+- The computer that runs the scoreboard keeps the time, so a phone with a wrong clock still shows the right time. The clock also keeps counting while the scoreboard restarts.
+
+## Yu-Gi-Oh! number pad
+
+`/score/yugioh` has a number pad for each player instead of + and −.
+
+1. Type an amount, such as `1`, `2`, `00`. The buttons **100**, **500** and **1000** add to the amount.
+2. Tap **−** or **+**. The whole amount is taken off or added at once.
+
+- **Half** halves the player's Life Points right away. With an odd total, what is left is rounded up: 2501 becomes 1251.
+- **⌫** deletes the last digit.
+- **Turn** turns one player's side around, for a phone that lies between two players. Each phone has its own setting.
+- With 3 or 4 players, scroll to reach every pad.
+
+On the operator page, the Yu-Gi-Oh! player panels have −1000, −500, −100, +100, +500 and +1000. You can also type the total.
 
 ## Which page do I need?
 

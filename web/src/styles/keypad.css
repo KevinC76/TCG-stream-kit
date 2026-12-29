@@ -1,0 +1,32 @@
+/* Scores in the thousands: number pad on phones, wider numbers elsewhere */
+.pads .score-half { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto auto; align-items: center; padding: 4px 6px; gap: 4px 12px; }
+.pads .score-half h2 { font-size: 1.25rem; text-align: left; }
+.pads .score-half h2 > span, .pads .score-half small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pads .score-half small { font-size: .8125rem; }
+.pads .recent { place-items: center start; font-size: 1.0625rem; }
+.pads output { font: 700 2.75rem/1 var(--cond); font-variant-numeric: tabular-nums; }
+.pads .amount { min-width: 5.2rem; padding: 4px 8px; border: 2px solid var(--accent); border-radius: 6px; font-size: 1.75rem; text-align: right; }
+.pads .amount.none { border-color: var(--line); color: var(--dim); }
+.pad { grid-column: 1 / -1; align-self: stretch; display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); grid-auto-rows: minmax(44px, 1fr); gap: 4px; }
+.pad button { padding: 0; border: 0; border-radius: 8px; background: var(--ink-3); font: 600 1.75rem/1 var(--cond); touch-action: none; -webkit-touch-callout: none; }
+.pad .quick { background: var(--ink-2); font-size: 1.375rem; color: var(--accent); }
+.pad .sign { grid-row: span 2; font-size: 3rem; color: var(--accent); }
+.turned .score-half:first-of-type { transform: rotate(180deg); }
+.pads .score-status { padding: 0 6px; }
+.score-status button { min-width: 64px; min-height: 44px; border: 0; background: none; font-weight: 700; text-decoration: underline; }
+.score.pads .score-status button:active { background: none; color: inherit; }
+/* 3-4 pads do not fit on one phone screen, so that page scrolls. */
+.pads.n3, .pads.n4 { height: auto; min-height: 100dvh; grid-template: none / minmax(0, 1fr); }
+.pads.n3 .score-half, .pads.n4 .score-half { min-height: 250px; }
+.pads.n3 .pad button, .pads.n4 .pad button { touch-action: pan-y; }
+.pads.n3 .score-status, .pads.n4 .score-status { position: sticky; top: 0; z-index: 1; order: -1; min-height: 44px; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .pads.n3, .pads.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.ov-score.big { width: 164px; font-size: 60px; }
+.multi .ov-score.big { width: 176px; font-size: 64px; }
+
+.thousands .field { flex-basis: 150px; }
+.big-score.thousands > .six { flex: 3 1 200px; grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.big-score.thousands > .six button { height: 44px; font-size: 1.375rem; }
