@@ -473,3 +473,17 @@ test('a connection that never reads is closed before it fills the memory', async
   assert.equal(sockets(), 1);
   op.close(); deaf.destroy();
 });
+
+test('a closed server lets go of connections that a browser opened but never used', async (t) => {
+  const { app, host } = await start(t);
+  const spare = connect(Number(host.split(':')[1]), '127.0.0.1');
+  await new Promise((r) => spare.once('connect', r));
+  await fetch(`http://${host}/api/info`); // the server has seen the spare connection by now
+  const gone = new Promise((r) => spare.once('close', () => r('gone')));
+  spare.on('error', () => {}).resume();
+  void app.close();
+  // Otherwise the old server lives on after a restart, and answers the next page of that browser with an error.
+  const end = await Promise.race([gone, new Promise((r) => setTimeout(() => r('still open'), 2000))]);
+  spare.destroy();
+  assert.equal(end, 'gone');
+});
