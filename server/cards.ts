@@ -321,6 +321,10 @@ export class Cards {
     return this.inQueue(async () => `/img/uploads/${await this.place(bytes, 'logo')}`);
   }
 
+  addBackground(bytes: Buffer) {
+    return this.inQueue(async () => `/img/uploads/${await this.place(bytes, 'background')}`);
+  }
+
   /** Card back image: store upload first, then the imported one. */
   back(game: GameId): { dir: string; file: string } | null {
     const id = `upload-back-${game}`;

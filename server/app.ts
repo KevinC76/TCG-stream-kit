@@ -9,6 +9,8 @@ import fastifyStatic from '@fastify/static';
 import multipart from '@fastify/multipart';
 import type { WebSocket } from 'ws';
 import { MAX_LOGOS, isGame, type ClientMessage, type ServerMessage } from '../shared/game.ts';
+import { Obs, ObsError, type Target } from './obs.ts';
+import { SCENES, type SceneId } from '../shared/scenes.ts';
 import { Store } from './store.ts';
 import { Cards, MAX_VIDEO_MB, isVideoName, type CardKind } from './cards.ts';
 
@@ -22,11 +24,13 @@ export function lanAddresses(): string[] {
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
-export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string }) {
+/** Without `obs` nothing ever connects to OBS, so a test cannot reach the real one by accident. */
+export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string; obs?: Target | null; obsRetryMs?: number }) {
   const app = Fastify({ bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
   const store = new Store(opts.dataDir);
   const cards = new Cards(opts.dataDir);
   const clients = new Set<WebSocket>();
+  const operators = new Set<WebSocket>();
   // Pages left open from an older version reload themselves when this value changes.
   const page = opts.distDir && join(opts.distDir, 'index.html');
   const build = page && existsSync(page) ? createHash('sha1').update(readFileSync(page)).digest('hex').slice(0, 12) : '';
@@ -58,6 +62,8 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, now: Date.now(), motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
   const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
   store.onChange(broadcast);
+  const obs = new Obs(store, { target: opts.obs ?? null, base: `http://localhost:${opts.port}`, dir: opts.dataDir, retryMs: opts.obsRetryMs },
+    (status) => { for (const ws of operators) send(ws, { type: 'obs', status }); });
 
   const alive = new WeakSet<WebSocket>();
   const heartbeat = setInterval(() => {
@@ -68,7 +74,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       send(ws, { type: 'heartbeat' });
     }
   }, HEARTBEAT_MS);
-  app.addHook('onClose', async () => { clearInterval(heartbeat); for (const ws of clients) ws.terminate(); await store.flush(); });
+  app.addHook('onClose', async () => { obs.stop(); clearInterval(heartbeat); for (const ws of clients) ws.terminate(); await store.flush(); });
 
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
   await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1, fields: 8 } });
@@ -82,8 +88,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     clients.add(ws);
     alive.add(ws);
     ws.on('pong', () => alive.add(ws));
-    ws.on('close', () => clients.delete(ws));
-    ws.on('error', () => clients.delete(ws));
+    const left = () => { clients.delete(ws); operators.delete(ws); };
+    ws.on('close', left);
+    ws.on('error', left);
     ws.on('message', (raw) => {
       let msg: ClientMessage;
       try { msg = JSON.parse(raw.toString()); } catch { return; }
@@ -91,7 +98,10 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (msg.type === 'auth') {
         const result = checkPin(req.ip, msg.pin);
         operator = result === 'ok';
-        return send(ws, { type: 'auth', ok: operator, message: operator ? undefined : result === 'wrong' ? 'Wrong PIN.' : 'Too many attempts. Try again in 1 minute.' });
+        send(ws, { type: 'auth', ok: operator, message: operator ? undefined : result === 'wrong' ? 'Wrong PIN.' : 'Too many attempts. Try again in 1 minute.' });
+        if (!operator) return void operators.delete(ws);
+        operators.add(ws);
+        return send(ws, { type: 'obs', status: obs.status });
       }
       if (msg.type === 'action' && msg.action && typeof msg.action === 'object') {
         // Without a PIN, only adding or subtracting score is allowed.
@@ -131,6 +141,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
         if (!store.state.logos.includes(url)) throw full();
         return { url };
       }
+      if (field('kind') === 'background') return { url: await cards.addBackground(bytes) };
       const game = field('game');
       const kind = field('kind');
       const name = field('name').trim().slice(0, 120);
@@ -176,6 +187,30 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     await cards.removeMotion(game, id);
     broadcast();
     return { ok: true };
+  });
+
+  /** OBS problems are for the operator to read; anything else is a fault in the app. */
+  const obsFailed = (reply: FastifyReply, err: unknown) => {
+    if (!(err instanceof ObsError)) throw err;
+    return reply.code(err.why === 'step' ? 502 : 503).send({ error: err.message });
+  };
+  app.get('/api/obs', { preHandler: motionPin }, () => obs.fresh());
+  app.post('/api/obs/cameras', { preHandler: motionPin }, async (req, reply) => {
+    const error = await obs.choose(req.body);
+    return error ? reply.code(400).send({ error }) : obs.status;
+  });
+  app.post<{ Body: { moved?: unknown } | null }>('/api/obs/send', { preHandler: motionPin }, async (req, reply) => {
+    const moved = req.body?.moved;
+    if (moved !== 'ask' && moved !== 'keep' && moved !== 'replace') return reply.code(400).send({ error: 'Invalid answer about moved items.' });
+    try {
+      const result = await obs.send(moved);
+      return 'moved' in result ? reply.code(409).send(result) : result.status;
+    } catch (err) { return obsFailed(reply, err); }
+  });
+  app.post<{ Body: { scene?: unknown } | null }>('/api/obs/scene', { preHandler: motionPin }, async (req, reply) => {
+    const scene = req.body?.scene;
+    if (typeof scene !== 'string' || !Object.hasOwn(SCENES, scene)) return reply.code(400).send({ error: 'Unknown scene.' });
+    try { return await obs.showScene(scene as SceneId); } catch (err) { return obsFailed(reply, err); }
   });
 
   await app.register(fastifyStatic, { root: join(opts.dataDir, 'uploads'), prefix: '/img/uploads/', allowedPath: (p) => !p.endsWith('.json') });
