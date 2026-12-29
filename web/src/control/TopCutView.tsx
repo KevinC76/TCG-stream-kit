@@ -8,13 +8,15 @@ import { Field, type Match } from './fields.tsx';
 import { ColumnCheck, FileButton, Skipped, run, useList } from './lists.tsx';
 import { SceneButton, isReady } from './StreamView.tsx';
 
-/** One player per line: "name, deck", or a tab between them when the name has a comma. A number in front, as in "1. Name", is left out. */
+/** One player per line: "name, deck", or a tab or semicolon between them when the name has a comma. A number in front, as in "1. Name", is left out. */
 const toEntrant = (line: string): Entrant => {
-  const at = line.includes('\t') ? line.indexOf('\t') : line.indexOf(',');
+  const at = line.indexOf(['\t', ';'].find((c) => line.includes(c)) ?? ',');
   const [name, deck] = at < 0 ? [line, ''] : [line.slice(0, at), line.slice(at + 1)];
   return { name: name.trim().replace(/^\d+[.)]\s+/, ''), deck: deck.trim() };
 };
-const toLine = ({ name, deck }: Entrant) => (name.includes(',') ? `${name}\t${deck}` : deck ? `${name}, ${deck}` : name);
+const toLine = ({ name, deck }: Entrant) => (/[,;]/.test(name + deck) ? `${name}\t${deck}` : deck ? `${name}, ${deck}` : name);
+/** The heading of a pasted column is not a player. */
+const isHeading = (e: Entrant, i: number) => i === 0 && /^(player|name|nama|pemain|peserta)( name| pemain| peserta)?s?$/i.test(e.name);
 const toText = (list: Entrant[]) => list.map(toLine).join('\n');
 const inCut = (n: number) => Number.isInteger(n) && n >= MIN_CUT && n <= MAX_CUT;
 
@@ -25,7 +27,7 @@ function Setup({ m, s, ask, onDone }: { m: Match; s: MatchState; ask: (a: Ask) =
   /** Empty = as many as there are names. */
   const [size, setSize] = useState('');
   const [skipped, setSkipped] = useState<{ line: number; why: string }[]>([]);
-  const list = text.split('\n').map(toEntrant).filter((e) => e.name);
+  const list = text.split('\n').map(toEntrant).filter((e, i) => e.name && !isHeading(e, i));
   const n = size === '' ? list.length : Number(size);
   const cut = list.slice(0, inCut(n) ? n : MAX_CUT);
   const byes = inCut(n) ? bracketSize(n) - n : 0;

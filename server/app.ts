@@ -29,9 +29,9 @@ export function lanAddresses(): string[] {
 const MAX_UNREAD = 1_000_000;
 const MAX_SOCKETS = 40;
 const MAX_SEARCHES = 6;
-/** Messages without a PIN: this many at once, then this many a second. Nobody taps faster. */
-const TAPS = 60;
-const TAPS_PER_SECOND = 20;
+/** Messages without a PIN: this many at once, then this many a second. Two players on one phone do not tap faster. */
+const TAPS = 80;
+const TAPS_PER_SECOND = 40;
 const isLocal = (ip: string) => /^(::ffff:)?127\.|^::1$/.test(ip);
 /** Other names could belong to a website that points its own name at this computer. */
 const isOwnName = (name: string) => {

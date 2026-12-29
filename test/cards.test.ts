@@ -162,3 +162,11 @@ test('downloads: six at a time, and the card that the operator shows goes first'
   held.forEach((go) => go());
   assert.ok((await Promise.all(all)).every(Boolean));
 });
+
+test('One Piece pictures come from this server, because their site refuses other pages', async (t) => {
+  const { app, get } = await withCards(t, 'one-piece', ['https://en.onepiece-cardgame.com/images/cardlist/card/OP01-001.png?1'], () => new Response(new Uint8Array(JPG)));
+  const first = await app.inject('/img/card/one-piece/0?s=1');
+  assert.match(first.headers.location!, /^\/img\/card\/one-piece\//);
+  const picture = await get('/img/card/one-piece/0?s=1');
+  assert.deepEqual([picture.statusCode, picture.headers['content-type']], [200, 'image/jpeg']);
+});

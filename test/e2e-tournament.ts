@@ -23,7 +23,7 @@ async function start(offset: number) {
   const act = (...actions: Action[]) => { for (const action of actions) socket.send(JSON.stringify({ type: 'action', action })); };
   const until = async (what: string, ok: () => boolean) => { for (let i = 0; i < 80; i++) { if (ok()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail(`never happened: ${what}`); };
 
-  let obs: ObsStatus = { connected: true, problem: null, scene: 'match', cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false };
+  let obs: ObsStatus = { seq: 0, connected: true, problem: null, scene: 'match', cameras: [], chosen: { table: null, caster1: null, caster2: null }, unsent: [], needsBrowserSource: false, busy: false };
   /** Every request body the server would get, to check that no name of a player is in it. */
   const sent: string[] = [];
   let lookup = true;
@@ -75,7 +75,7 @@ const problems = (p: Page) => p.evaluate(() => {
     if (!r.width || !text) continue;
     if (!el.matches('li, .br-box, .br-champ') && parseFloat(getComputedStyle(el).fontSize) < 20) out.push(`small: ${text}`);
     if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) out.push(`outside: ${text}`);
-    if (el.matches('strong, small, .name > span') && !el.matches('.br-champ small') && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 9)) out.push(`cut off: ${text}`);
+    if (el.matches('strong, small, .name > span') && !el.matches('.br-champ small') && (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + (el.closest('.mg') ? 0 : 9))) out.push(`cut off: ${text}`);
   }
   const boxes = [...document.querySelectorAll('.br-box, .br-champ, .mg li')].map((e) => ({ r: e.getBoundingClientRect(), t: e.textContent!.slice(0, 20) }));
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => { if (a.r.left < b.r.right - 1 && b.r.left < a.r.right - 1 && a.r.top < b.r.bottom - 1 && b.r.top < a.r.bottom - 1) out.push(`${a.t} covers ${b.t}`); }));
@@ -337,6 +337,9 @@ async function topCutView(k: Kit) {
   await signIn(op);
   await view(op, 'Top cut');
   const players = op.getByLabel(/^One player per line/);
+  await players.fill('Player\nNadia Quill;Tide Warden\nTomas Verrin');
+  await op.locator('.seeds li').nth(1).waitFor();
+  assert.deepEqual([await op.locator('.seeds li').count(), (await op.locator('.seeds li').first().innerText()).includes(';')], [2, false]);
   await players.fill(entrants(6).map((e) => `${e.name}, ${e.deck}`).join('\n'));
   await op.getByText('6 of 6 players. The top 2 seeds get a bye.').waitFor();
   assert.equal(await op.locator('.seeds em').count(), 2);

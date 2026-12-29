@@ -124,7 +124,8 @@ function Preview({ m, s, d, set, onBack, onSave, onShow }: { m: Match; s: MatchS
     <>
       {d.alike.length > 0 && <h3>Are these the same deck?</h3>}
       {d.alike.map((pair) => {
-        const [large, small] = pair.map((name) => d.decks.find((r) => r.name === name)!).sort(byCount);
+        // With equal counts the longer name stays: it is usually the full name of the card.
+        const [large, small] = pair.map((name) => d.decks.find((r) => r.name === name)!).sort((a, b) => b.count - a.count || b.name.length - a.name.length);
         return (
           <div key={pair.join('\n')} className="merge"><p>“{small.name}” ({small.count}) and <b>{large.name}</b> ({large.count})</p>
             <button className="btn" aria-label={`Merge ${small.name} into ${large.name}`} onClick={() => set(merge(d, small, large))}>Merge</button>

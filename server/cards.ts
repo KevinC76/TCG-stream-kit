@@ -34,6 +34,8 @@ const MAX_WORDS = 8;
 interface Turn { name: string; rank: 0 | 1 | 2; go: () => void; drop: (e: Error) => void }
 const DROPPED = new Error('too many downloads are waiting');
 /** Marks the small image in an address of this server. No card ID ends like this. */
+/** These sites do not let a browser show their pictures on another page, so the pages always get the copy of this server. */
+const NO_HOTLINK = [OWN_COPY, 'en.onepiece-cardgame.com'];
 const SMALL = '@small';
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif' };
 const MAX_IMAGE = 15 * 1024 * 1024;
@@ -184,7 +186,7 @@ export class Cards {
     if (file) return { file };
     if (!source || !URL.canParse(source)) return null;
     void this.image(game, id, true);
-    if (new URL(source).hostname === OWN_COPY) return { url: `/img/card/${game}/${encodeURIComponent(id + SMALL)}` };
+    if (NO_HOTLINK.includes(new URL(source).hostname)) return { url: `/img/card/${game}/${encodeURIComponent(id + SMALL)}` };
     return { url: smallSource(source) };
   }
 

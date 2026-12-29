@@ -3,6 +3,7 @@ import type { Entrant } from './bracket.ts';
 import { COLORS } from './colors.ts';
 import type { GameId } from './game.ts';
 import { DECK_WORD } from './metagame.ts';
+import { readPasted } from './sheet.ts';
 
 /** Column numbers count from 0. deck2: the second ink column of Lorcana. */
 export interface Columns { header: boolean; deck: number | null; deck2: number | null; count: number | null; player: number | null; place: number | null }
@@ -107,6 +108,18 @@ function body(rows: string[][], columns: Columns, need: (number | null)[]) {
     else lines.push({ line: i + 1, row });
   });
   return { lines, skipped };
+}
+
+/**
+ * A CSV with commas, opened and saved by an Excel that expects semicolons, has every row in one cell.
+ * They are only split when that gives a heading with two known words, because names of decks have commas too.
+ */
+export function unwrap(rows: string[][]): string[][] {
+  if (rows.filter((r) => filled(r) > 1).length > 1) return rows;
+  const split = rows.map((row) => { const cell = row.find((c) => c.trim()); return filled(row) === 1 && /[,;\t]/.test(cell!) ? readPasted(cell!).rows[0] ?? row : row; });
+  const table = split.filter((r) => filled(r) > 1);
+  if (!table.length || table[0].filter((c) => roleOf(c)).length < 2) return rows;
+  return table.length >= rows.filter(filled).length * 0.8 ? split : rows;
 }
 
 export function guessColumns(game: GameId, rows: string[][]): Columns {

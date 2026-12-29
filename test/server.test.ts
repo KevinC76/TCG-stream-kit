@@ -452,7 +452,7 @@ test('a phone that floods the server loses its extra taps, the others keep their
   for (let i = 0; i < 500; i++) flood.send(score(1));
   player.send(score(1, 1));
   const { state } = await player.until((m) => m.state?.boards.riftbound.scores[1] === 1);
-  assert.ok(state.boards.riftbound.scores[0] >= 60 && state.boards.riftbound.scores[0] < 100, `${state.boards.riftbound.scores[0]} taps counted`);
+  assert.ok(state.boards.riftbound.scores[0] >= 80 && state.boards.riftbound.scores[0] < 140, `${state.boards.riftbound.scores[0]} taps counted`);
   flood.close(); player.close();
 });
 

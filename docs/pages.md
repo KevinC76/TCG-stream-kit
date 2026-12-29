@@ -170,7 +170,7 @@ Shows viewers how many players brought each deck. You need a list from your tour
 
 A knockout bracket for 2 to 32 players.
 
-1. Type one player per line, best seed first: `name, deck`. The deck can be left out. You can also paste cells from a spreadsheet, or press **Load from a file** and check the columns.
+1. Type one player per line, best seed first: `name, deck`. The deck can be left out. When a name has a comma, put a semicolon before the deck. You can also paste cells from a spreadsheet, or press **Load from a file** and check the columns.
 2. Choose 4, 8 or 16 players, or type any number from 2 to 32. When the number does not fill the bracket, the best seeds get a bye.
 3. Check the seeds. The arrows move a player up or down.
 4. Press **Make bracket**, then **Show bracket on stream**.

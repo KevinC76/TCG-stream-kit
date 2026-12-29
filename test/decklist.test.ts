@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { countDecks, guessColumns, toEntrants, type Columns } from '../shared/decklist.ts';
+import { countDecks, guessColumns, toEntrants, unwrap, type Columns } from '../shared/decklist.ts';
 import { GAME_IDS, type GameId } from '../shared/game.ts';
 import { cleanMetagame } from '../shared/metagame.ts';
 import { readPasted, readSheets } from '../shared/sheet.ts';
@@ -136,4 +136,13 @@ test('points are never taken for a number of decks', () => {
   assert.equal(short(read('Hero|Pilots\nBravo|3\nKano|2')), 'Bravo=3 Kano=2');
   // Without a deck column the operator chooses, so no name of a player is looked up.
   for (const head of ['Player|Total', 'Pemain|Jumlah', 'Nama Peserta|Total']) assert.equal(guess(`${head}\nBudi|12\nSari|9`).deck, null, head);
+});
+
+test('rows that Excel put in one cell are split again, but names with a comma are not', () => {
+  const cells = (text: string) => readPasted(text).rows;
+  const saved = cells('Player,Hero\n"Ayu,""Bravo, Showstopper"""\n"Budi,""Kano, Dracai of Aether"""\n"Citra,""Bravo, Showstopper"""');
+  const counted = (rows: string[][]) => short(countDecks('fab', rows, guessColumns('fab', rows)));
+  assert.equal(counted(unwrap(saved)), 'Bravo, Showstopper=2 Kano, Dracai of Aether=1');
+  assert.equal(counted(unwrap(cells('"Hero,Count"\n"""Bravo, Showstopper"",5"\n"""Kano, Dracai of Aether"",3"'))), 'Bravo, Showstopper=5 Kano, Dracai of Aether=3');
+  for (const text of ['Hero\n"Bravo, Showstopper"\n"Kano, Dracai of Aether"', '"Bravo, Showstopper"\n"Kano, Dracai of Aether"', 'Player,Hero\nAyu,"Bravo, Showstopper"\nBudi,Kano']) assert.deepEqual(unwrap(cells(text)), cells(text));
 });
