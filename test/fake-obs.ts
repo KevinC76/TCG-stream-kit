@@ -15,7 +15,7 @@ export async function fakeObs(t: { after: (fn: () => void) => void }, kinds = WI
   const inputs = new Map<string, { kind: string; settings: any }>();
   /** Every request that changes something, in order. */
   const changes: { type: string; d: any }[] = [];
-  const fake = { live: 'Scene', fail: (_type: string, _d: any): boolean => false, password: PASSWORD, connections: 0 };
+  const fake = { reloaded: [] as string[], live: 'Scene', fail: (_type: string, _d: any): boolean => false, password: PASSWORD, connections: 0 };
   const cameras = [{ itemName: '', itemValue: '' }, { itemName: 'Logitech C920', itemValue: 'c920' }, { itemName: 'FaceTime', itemValue: 'ft' }, { itemName: 'Unplugged', itemValue: 'gone', itemEnabled: false }];
   let id = 0;
   const add = (scene: string, sourceName: string, on = true, place = {}) => { scenes.get(scene)!.push({ sourceName, sceneItemId: ++id, sceneItemEnabled: on, sceneItemTransform: { ...FRESH, ...place } }); return { sceneItemId: id }; };
@@ -29,6 +29,8 @@ export async function fakeObs(t: { after: (fn: () => void) => void }, kinds = WI
     GetSceneItemList: (d) => ({ sceneItems: scenes.get(d.sceneName) }),
     GetGroupSceneItemList: (d) => ({ sceneItems: scenes.get(d.sceneName) }),
     GetInputSettings: (d) => ({ inputSettings: inputs.get(d.inputName)!.settings }),
+    GetSourceActive: (d) => ({ videoShowing: scenes.get(fake.live)!.some((i) => i.sourceName === d.sourceName) }),
+    PressInputPropertiesButton: (d) => { if (d.propertyName !== 'refreshnocache') throw new Error('no such button'); fake.reloaded.push(d.inputName); },
     GetInputPropertiesListPropertyItems: (d) => (inputs.has(d.inputName) ? { propertyItems: cameras } : undefined),
   };
   const change: typeof read = {

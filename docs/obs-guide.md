@@ -110,6 +110,8 @@ The **Show waiting screen** button does not cover these two. Make a scene with `
 
 ## Troubleshooting
 
+**The overlay is empty in OBS.** This can happen when OBS was opened before the scoreboard. The server loads such pages again by itself, a few seconds after it connects to OBS and after every **Send to OBS**. To do it by hand, click the source in OBS, for example **TCG Overlay**, and then **Refresh**.
+
 **The operator page says OBS is closed, but it is open.** Check **Tools** > **WebSocket Server Settings** > **Enable WebSocket server** in OBS. If the page says OBS refused the password, click **OK** in that window so OBS saves it again.
 
 **A caster camera stays black on Windows.** Close other programs that use the camera. Windows lets one program open it at a time.

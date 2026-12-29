@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WebSocket as WsClient } from 'ws';
 import { MAC, PASSWORD, WINDOWS, fakeObs } from './fake-obs.ts';
 import { createApp } from '../server/app.ts';
 import { ObsError, SOURCES, connect, obsTarget } from '../server/obs.ts';
@@ -40,11 +41,11 @@ const wait = async (what: string, check: () => unknown) => {
 };
 
 /** The app with a fake OBS. Everything it answers or logs is kept, to check that the password is never in it. */
-async function start(t: TestContext, obs: { url: string } | null, password = PASSWORD) {
+async function start(t: TestContext, obs: { url: string } | null, password = PASSWORD, obsPageMs = 60_000) {
   const dir = mkdtempSync(join(tmpdir(), 'overlay-obs-'));
   const said: string[] = [];
   for (const level of ['log', 'warn', 'error'] as const) t.mock.method(console, level, (...a: unknown[]) => { said.push(a.map(String).join(' ')); });
-  const { app, store } = await createApp({ dataDir: dir, pin: PIN, port: 0, obs: obs && (() => ({ url: obs.url, password })), obsRetryMs: 30 });
+  const { app, store } = await createApp({ dataDir: dir, pin: PIN, port: 0, obs: obs && (() => ({ url: obs.url, password })), obsRetryMs: 30, obsPageMs });
   await app.listen({ port: 0, host: '127.0.0.1' });
   const host = `127.0.0.1:${(app.server.address() as AddressInfo).port}`;
   const ws = new WebSocket(`ws://${host}/ws`);
@@ -561,4 +562,21 @@ test('Try again answers with the connection it just made', async (t) => {
   obs.fake.password = PASSWORD;
   const answer = await app.api('');
   assert.deepEqual([answer.body.connected, answer.body.problem], [true, null]);
+});
+
+test('OBS that was open before the server: pages that are not connected are loaded again, the others are left alone', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs, PASSWORD, 150);
+  await app.online();
+  await app.send('ask');
+  obs.fake.live = CASTER;
+  /** A page in OBS, or in a browser on the same laptop. */
+  const page = async (path: string, agent: string) => { const ws = new WsClient(`ws://${app.host}/ws?page=${encodeURIComponent(path)}`, { headers: { 'user-agent': agent } }); t.after(() => ws.terminate()); await new Promise((r) => ws.once('message', r)); };
+  await Promise.all([page('/background/match', 'Chrome/150 OBS/33.0.3'), page('/caster', 'Chrome/150 OBS/33.0.3'), page('/overlay', 'Chrome/150')]);
+  obs.fake.reloaded.length = 0;
+  await app.send('ask');
+  await wait('the lost pages are loaded again', () => obs.fake.reloaded.length >= 2);
+  await new Promise((r) => setTimeout(r, 400));
+  // The waiting, metagame and top cut pages are off the screen: OBS loads those itself.
+  assert.deepEqual([...new Set(obs.fake.reloaded)].sort(), [SOURCES.casterBackground, SOURCES.overlay]);
 });

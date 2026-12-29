@@ -373,6 +373,7 @@ const sceneId = (name: string): SceneId | null => (name === MULTI_SCENE ? 'match
 
 /** Scenes (4), inputs (8) and scene collections (2). Not item positions: those fire many times a second while dragging. */
 const EVENTS = 2 | 4 | 8;
+const PAGE_MS = 6000;
 const RETRY_MS = 2000;
 const MAX_RETRY_MS = 30_000;
 const PROBLEMS = {
@@ -402,8 +403,9 @@ export class Obs {
   private live = '';
   private liveChanges = 0;
   private look: { camera: string; casterCameras: number; multi: boolean };
+  private pageCheck: ReturnType<typeof setTimeout> | undefined;
   private store: Store;
-  private opts: { target: Target | null; base: string; dir: string; retryMs?: number };
+  private opts: { target: Target | null; base: string; dir: string; retryMs?: number; pageMs?: number; /** Paths of our pages that OBS has open now. */ pages: () => Set<string> };
   private onStatus: (s: ObsStatus) => void;
 
   constructor(store: Store, opts: Obs['opts'], onStatus: (s: ObsStatus) => void) {
@@ -417,7 +419,7 @@ export class Obs {
     void this.open();
   }
 
-  stop() { this.stopped = true; clearTimeout(this.retry); clearTimeout(this.reread); this.connection?.close(); }
+  stop() { this.stopped = true; clearTimeout(this.retry); clearTimeout(this.reread); clearTimeout(this.pageCheck); this.connection?.close(); }
 
   /** Somebody is looking at the OBS panel: do not make them wait for the next try. */
   async fresh(): Promise<ObsStatus> {
@@ -448,6 +450,7 @@ export class Obs {
       this.delay = this.opts.retryMs ?? RETRY_MS;
       // OBS answers "not ready" while it is still loading its scenes.
       void this.enqueue(() => this.refresh(true)).catch(() => this.rereadSoon(2000));
+      this.checkPagesSoon();
     } catch (err) {
       this.offline(err instanceof ObsError && err.why === 'password' ? PROBLEMS.password : PROBLEMS.closed);
       this.later();
@@ -475,6 +478,29 @@ export class Obs {
     clearTimeout(this.reread);
     this.reread = setTimeout(() => { if (this.connection) void this.enqueue(() => this.refresh(true)).catch(() => this.rereadSoon(5000)); }, ms);
     this.reread.unref();
+  }
+
+  /**
+   * OBS that was open before this server shows an error page, and never tries the address again.
+   * A page that is only reconnecting is back within this time, so it is not disturbed.
+   */
+  private checkPagesSoon() {
+    clearTimeout(this.pageCheck);
+    if (this.stopped) return;
+    this.pageCheck = setTimeout(() => { if (this.connection) void this.enqueue(() => this.reloadLostPages()).catch(() => {}); }, this.opts.pageMs ?? PAGE_MS);
+    this.pageCheck.unref();
+  }
+  private async reloadLostPages() {
+    const { inputs, settings } = await inspect(this.call);
+    for (const [inputName, path] of Object.entries(PATHS)) {
+      const s = settings.get(inputName);
+      // One with another address waits for the next Send.
+      if (!inputs.get(inputName)?.startsWith('browser_source') || s?.url !== this.opts.base + path || this.opts.pages().has(path)) continue;
+      // OBS closes these while their scene is off the screen, and loads them again by itself.
+      if (s.shutdown && !(await this.call('GetSourceActive', { sourceName: inputName })).videoShowing) continue;
+      await this.call('PressInputPropertiesButton', { inputName, propertyName: 'refreshnocache' });
+      console.log(`Reloaded "${inputName}" in OBS, because its page was not connected.`);
+    }
   }
 
   private update(patch: Partial<ObsStatus>) {
@@ -622,6 +648,7 @@ export class Obs {
       this.store.dispatch({ type: 'applyLayout', layout: goal.layout, casterCameras: goal.casterCameras });
       return null;
     });
+    this.checkPagesSoon();
     return asked ? { moved: asked } : { status: this.status };
   }
 

@@ -26,7 +26,7 @@ const push = (change: Partial<ObsStatus>) => { obs = { ...obs, ...change }; for 
 let answerSend = async (_moved: string): Promise<{ status?: number; json: object }> => ({ json: obs });
 let picture = '';
 const standIn = async (p: Page) => {
-  await p.routeWebSocket(/\/ws$/, (ws) => {
+  await p.routeWebSocket(/\/ws\?/, (ws) => {
     // The real server says that OBS is off, which would overwrite the stand-in.
     ws.connectToServer().onMessage((m) => { if (JSON.parse(String(m)).type !== 'obs') ws.send(m); });
     sockets.add(ws);

@@ -34,7 +34,7 @@ export function useMatch() {
     let drop = () => {};
 
     const connect = () => {
-      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+      const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?page=${encodeURIComponent(location.pathname)}`);
       socket.current = ws;
       let ended = false;
       const end = () => {

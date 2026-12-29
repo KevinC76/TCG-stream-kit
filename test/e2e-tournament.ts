@@ -28,7 +28,7 @@ async function start(offset: number) {
   const sent: string[] = [];
   let lookup = true;
   const standIn = async (p: Page) => {
-    await p.routeWebSocket(/\/ws$/, (ws) => {
+    await p.routeWebSocket(/\/ws\?/, (ws) => {
       const server = ws.connectToServer();
       ws.onMessage((data) => { sent.push(String(data)); server.send(data); });
       // The real server says that OBS is off, which would overwrite the stand-in.
