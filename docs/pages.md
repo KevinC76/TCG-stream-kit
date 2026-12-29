@@ -178,7 +178,10 @@ Set on the operator page, under **Timer** in the top bar. The time shows in the 
 | **Length in minutes** | 1 to 240. A new length also resets the clock. |
 
 - At the end the clock shows **TIME 0:00** in red. The score and rounds do not change by themselves.
-- **Undo** does not change the clock.
+- Each format brings its own round time. Choosing another format or game sets it, unless a clock is in use: that one keeps its time, and the new length applies after **Reset**.
+- Top cuts without a time limit, such as in Disney Lorcana and Yu-Gi-Oh!, hide the timer. It comes back with the next timed format. If you turned the timer off yourself, it stays off.
+- **Undo**, **Win round** and **New match** do not change a clock in use. Undo of a wrong game or format also puts its round time back.
+- After an update from a version without a timer, it starts switched off.
 - The computer that runs the scoreboard keeps the time, so a phone with a wrong clock still shows the right time. The clock also keeps counting while the scoreboard restarts.
 
 ## Yu-Gi-Oh! number pad

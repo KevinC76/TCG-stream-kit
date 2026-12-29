@@ -2,6 +2,8 @@
 export interface Timer {
   /** Off = the timer is hidden on every screen. */
   enabled: boolean;
+  /** Switched off by an untimed format, not by the operator. */
+  byFormat: boolean;
   /** Full length, used by reset. */
   minutes: number;
   /** Server time in ms when it reaches 0; null while paused. */
@@ -23,7 +25,7 @@ const MIN = 60_000;
 const cap = (ms: number) => Math.min(MAX_MINUTES * MIN, Math.max(0, ms));
 const isMinutes = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= MAX_MINUTES;
 
-export const newTimer = (minutes = DEFAULT_MINUTES): Timer => ({ enabled: true, minutes, endsAt: null, left: minutes * MIN });
+export const newTimer = (minutes = DEFAULT_MINUTES): Timer => ({ enabled: true, byFormat: false, minutes, endsAt: null, left: minutes * MIN });
 
 /** Time left in ms, never below 0. `now` is server time. */
 export const timeLeft = (t: Timer, now: number) => (t.endsAt === null ? t.left : cap(t.endsAt - now));
@@ -41,8 +43,8 @@ export function reduceTimer(t: Timer, a: TimerAction, now: number): Timer {
   const left = timeLeft(t, now);
   switch (a.op) {
     // Turning it off also stops it, so it never runs unseen.
-    case 'off': return t.enabled ? { ...t, enabled: false, endsAt: null, left } : t;
-    case 'on': return t.enabled ? t : { ...t, enabled: true };
+    case 'off': return t.enabled || t.byFormat ? { ...t, enabled: false, byFormat: false, endsAt: null, left } : t;
+    case 'on': return t.enabled ? t : { ...t, enabled: true, byFormat: false };
     case 'start': return t.enabled && t.endsAt === null && left > 0 ? { ...t, endsAt: now + left } : t;
     case 'pause': return t.endsAt === null ? t : { ...t, endsAt: null, left };
     case 'reset': return { ...t, endsAt: null, left: t.minutes * MIN };
@@ -56,17 +58,31 @@ export function reduceTimer(t: Timer, a: TimerAction, now: number): Timer {
   }
 }
 
-/** The length that belongs to a format. A clock already in use is left alone; 0 minutes = an untimed format. */
-export function timerFor(t: Timer, minutes = DEFAULT_MINUTES): Timer {
-  if (t.endsAt !== null || t.left !== t.minutes * MIN) return t;
-  return minutes === 0 ? { ...t, enabled: false } : { ...t, minutes, left: minutes * MIN };
+/** Started and not over yet. Such a clock belongs to a round, so nothing else may touch it. */
+const inUse = (t: Timer, now: number) => { const left = timeLeft(t, now); return left > 0 && (t.endsAt !== null || t.left !== t.minutes * MIN); };
+const full = (minutes: number) => ({ minutes, endsAt: null, left: minutes * MIN });
+
+/** The length that belongs to a format; 0 minutes = untimed, which hides the timer until a timed format follows. */
+export function timerFor(t: Timer, now: number, minutes = DEFAULT_MINUTES): Timer {
+  const busy = inUse(t, now);
+  if (minutes === 0) return busy || !t.enabled ? t : { ...t, ...full(t.minutes), enabled: false, byFormat: true };
+  // A clock in use keeps its time, but Reset uses the new length.
+  return { ...t, ...(busy ? { minutes } : full(minutes)), enabled: t.enabled || t.byFormat, byFormat: false };
+}
+
+/** Undo of another game or format also takes back its round time, but never a clock in use or the operator's own on/off choice. */
+export function undoTimer(t: Timer, before: Timer, now: number): Timer {
+  if (inUse(t, now)) return { ...t, minutes: before.minutes };
+  const auto = (x: Timer) => x.enabled || x.byFormat;
+  const { enabled, byFormat } = auto(t) && auto(before) ? before : t;
+  return { enabled, byFormat, ...full(before.minutes) };
 }
 
 export function restoreTimer(saved: any): Timer {
   const minutes = isMinutes(saved?.minutes) ? saved.minutes : DEFAULT_MINUTES;
   const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
   return {
-    enabled: saved?.enabled !== false, minutes,
+    enabled: saved?.enabled !== false, byFormat: saved?.enabled === false && saved.byFormat === true, minutes,
     endsAt: num(saved?.endsAt) ? saved.endsAt : null,
     left: num(saved?.left) ? cap(saved.left) : minutes * MIN,
   };

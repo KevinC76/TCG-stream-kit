@@ -12,6 +12,8 @@ export function useMatch() {
   const [motions, setMotions] = useState<(Motion | null)[]>([]);
   /** Server time minus this device's time, so a phone with a wrong clock still shows the right timer. */
   const [skew, setSkew] = useState(0);
+  // Small differences are network delay; ignoring them saves a redraw.
+  const sync = (now: number) => setSkew((old) => { const next = now - Date.now(); return Math.abs(next - old) > 250 ? next : old; });
   const [online, setOnline] = useState(false);
   const [operator, setOperator] = useState(false);
   const [message, setMessage] = useState('');
@@ -59,8 +61,9 @@ export function useMatch() {
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.type === 'state') {
           if (build !== null && m.build !== build) return location.reload();
-          build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setMotions(m.motions); setSkew(m.now - Date.now()); setOnline(true);
+          build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setMotions(m.motions); sync(m.now); setOnline(true);
         }
+        if (m.type === 'heartbeat') sync(m.now);
         if (m.type === 'error') setMessage(m.message);
         if (m.type === 'auth') {
           setOperator(m.ok);

@@ -5,6 +5,7 @@ import { randomInt } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { readJson, writeAtomic } from './files.ts';
 import { initialState, maxScore, reduce, restore, type Action, type GameId, type MatchState } from '../shared/game.ts';
+import { undoTimer } from '../shared/timer.ts';
 
 const HISTORY = 100;
 const SAVE_DELAY_MS = 100;
@@ -88,7 +89,9 @@ export class Store {
       boards[tap.game] = { ...board, scores: board.scores.map((n, i) => (i === side ? Math.min(maxScore(tap.game), Math.max(0, n + tap.delta)) : n)) };
       if (earlier) addTap(earlier.taps, { ...tap, side });
     }
-    this.commit({ ...step.state, boards, timer: this.state.timer });
+    const { game, timer } = this.state;
+    const switched = step.state.game !== game || step.state.boards[game].format !== this.state.boards[game].format;
+    this.commit({ ...step.state, boards, timer: switched ? undoTimer(timer, step.state.timer, Date.now()) : timer });
   }
 
   private commit(next: MatchState) {
