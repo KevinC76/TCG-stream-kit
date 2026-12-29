@@ -43,21 +43,20 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 2. Open OBS. If it shows a setup wizard, you can cancel it.
 3. In the menu at the top, click **Tools**, then **WebSocket Server Settings**.
 4. Check **Enable WebSocket server**, click **Apply**, then **OK**. This lets the scoreboard talk to OBS.
-5. Go back to the scoreboard folder and double-click:
-   - Windows: **Connect OBS (Windows).bat**
-   - Mac: **Connect OBS (Mac).command**
-6. **Mac only:** the first time, the window asks you to add one **Browser** source in OBS yourself. Follow the steps it shows, then press Enter.
-7. The window lists your cameras. Type the number of the table camera and press Enter. If the computer asks whether OBS may use the camera, click **Allow**.
+5. On the operator page, click **Stream**, then **Send to OBS**.
+6. **Mac only:** the first time, the page asks you to add one **Browser** source in OBS yourself. Follow the steps in the box, then click **I added it**.
+7. Choose the **Table camera** and click **Send to OBS** again. If the computer asks whether OBS may use the camera, click **Allow**.
 
 OBS now has these scenes, in the **Scenes** box at the bottom left:
 
 | Scene | When to use it |
 | --- | --- |
+| **TCG Caster** | The people who comment on the match, with one or two cameras |
 | **TCG Waiting Screen** | Before and between matches |
 | **TCG Match** | Two players, or two teams |
 | **TCG Match (3-4 players)** | Commander and other games with 3 or 4 separate players |
 
-Click a scene to show it.
+Click a scene to show it, in OBS or on the operator page. If the button does not work, double-click **Connect OBS (Windows).bat** or **Connect OBS (Mac).command** in the scoreboard folder: it makes the same scenes.
 
 ![The stream screen for four players, with the camera between the top and bottom player bars](docs/images/overlay-commander.jpg)
 
@@ -80,6 +79,18 @@ Click a scene to show it.
 3. Click **TCG Match**. On the operator page, find **Waiting screen** and click **Show waiting screen**.
 4. In OBS, click **Start Streaming**.
 5. When the match begins, click **Back to the match** on the operator page. OBS stays on the same scene, so the person at OBS only has to look after the camera.
+
+### The look of the stream
+
+On the operator page, press **Stream** in the top bar. There you:
+
+- switch between the match, the casters and the waiting screen,
+- pick one of three layouts: **Right column**, **Full camera** or **Two sides**,
+- show or hide the timer, card, logos, round wins and event name,
+- type the names of one or two casters,
+- choose the background: the look of your game, a colour, a gradient or your own picture.
+
+A new layout or another camera needs **Send to OBS**. Everything else shows right away. [Every page, explained](docs/pages.md#stream-view) has the details.
 
 ### The waiting screen
 
@@ -154,7 +165,7 @@ Each player can have a main card on the overlay: a legend, hero, commander, part
 
 The server uses about 100 MB of RAM and almost no CPU while the score is idle. OBS is usually the heavy part, so:
 
-- Use one Browser source (`/overlay`), not two.
+- Do not add Browser sources you do not need. During a match only two or three are at work: the overlay, and backgrounds that never move. The caster and waiting pages only load while their scene is shown.
 - Set the Browser source FPS to 30.
 - Open the operator page on a phone or tablet, and close the browser on the laptop.
 
@@ -185,9 +196,11 @@ From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, th
 - `/control`: operator page (PIN).
 - `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`, `/score/hero-rush`, `/score/lorcana`, `/score/yugioh`: score on phones, no sign-in.
 - `/waiting`: the waiting screen on its own, for a separate OBS scene.
+- `/caster`: names over one or two caster cameras.
+- `/background/match`, `/background/caster`: the background, for a Browser source behind the camera.
 - `/overlay`: everything for OBS, including the waiting screen when it is on. Use `/overlay/scoreboard` and `/overlay/spotlight` for separate sources.
 
-`npm test` checks the rules and the server. `npm run e2e` tests through Google Chrome. `npm run typecheck` checks types.
+`npm test` checks the rules and the server. `npm run e2e` tests through Google Chrome, in three files at the same time (`E2E_PORT` and the two ports after it). `npm run typecheck` checks types.
 
 ## Copyright and identity
 

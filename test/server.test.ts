@@ -178,6 +178,24 @@ test('logos from two laptops at once: all added, six maximum', async (t) => {
   a.close(); b.close();
 });
 
+test('a background upload is checked like the others and does not become a logo', async (t) => {
+  const { host } = await start(t);
+  const { url } = await (await send(host, { kind: 'background' })).json();
+  assert.match(url, /^\/img\/uploads\/background-[\w-]+\.png$/);
+  assert.equal((await fetch(`http://${host}${url}`)).status, 200);
+  for (const bytes of [Buffer.from('<svg onload=alert(1)>'), PNG.subarray(0, 40)]) assert.equal((await send(host, { kind: 'background' }, bytes)).status, 400);
+  const body = new FormData();
+  body.append('kind', 'background'); body.append('file', new Blob([new Uint8Array(PNG)]), 'a.png');
+  assert.equal((await fetch(`http://${host}/api/upload`, { method: 'POST', body })).status, 401);
+  const c = await client(host);
+  c.send({ type: 'auth', pin: PIN });
+  await c.until((m) => m.type === 'auth');
+  c.send({ type: 'action', action: { type: 'background', scene: 'all', background: { kind: 'picture', url, dark: 55 } } });
+  const m = await c.until((m) => m.state?.scenes.backgrounds.all.url === url);
+  assert.deepEqual(m.state.logos, []);
+  c.close();
+});
+
 test('a bad upload does not block the next one', async (t) => {
   const { host } = await start(t);
   const [bad, good] = await Promise.all([send(host, { kind: 'logo' }, Buffer.from('not an image')), send(host, { kind: 'logo' })]);

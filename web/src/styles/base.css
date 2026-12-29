@@ -1,6 +1,8 @@
 :root {
   --ink: #14171c; --ink-2: #1e232b; --ink-3: #2c333e; --line: #3b4451;
   --paper: #f4f1ea; --dim: #aab2be; --accent: #e8b84a; --on-accent: #17130a;
+  /* --plate goes behind text on a background: readable even on a white picture. */
+  --plate: rgb(20 23 28 / .92); --alarm: #b3261e;
   --cond: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   color-scheme: dark; font-family: 'Barlow', system-ui, sans-serif; font-size: 16px; line-height: 1.4;
 }
@@ -16,9 +18,9 @@
 [data-game='yugioh'] { --accent: #d58a4a; --on-accent: #1f0e02; }
 * { box-sizing: border-box; margin: 0; }
 body { color: var(--paper); background: var(--ink); }
-[data-page='overlay'] body { background: transparent; overflow: hidden; }
+:is([data-page='overlay'], [data-page='background'], [data-page='caster']) body { background: transparent; overflow: hidden; }
 [data-page='waiting'] body { overflow: hidden; }
-[data-page='overlay'] { color-scheme: normal; }
+:is([data-page='overlay'], [data-page='background'], [data-page='caster']) { color-scheme: normal; }
 button, input, select { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .45; }
