@@ -519,3 +519,29 @@ test('one Send is one Undo step, and a caster camera hidden by hand stays hidden
   app.store.undo();
   assert.deepEqual([app.store.state.scenes.layout, app.store.state.scenes.casterCameras], ['right', 1]);
 });
+
+test('a scene picked in OBS while the server reads OBS is not forgotten', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  let moved = false;
+  obs.fake.fail = (type) => {
+    // Right after the scene list was answered, so what the server just read is already old.
+    if (type === 'GetSceneItemList' && !moved) { moved = true; obs.fake.live = 'Scene'; obs.event('CurrentProgramSceneChanged', { sceneName: 'Scene' }); }
+    return false;
+  };
+  await app.api('/scene', { scene: 'caster' });
+  await settled(app);
+  assert.deepEqual([moved, app.last().scene], [true, null]);
+});
+
+test('Try again answers with the connection it just made', async (t) => {
+  const obs = await fakeObs(t);
+  obs.fake.password = 'another one';
+  const app = await start(t, obs);
+  await wait('the password is refused', () => /password/.test(app.last().problem ?? ''));
+  obs.fake.password = PASSWORD;
+  const answer = await app.api('');
+  assert.deepEqual([answer.body.connected, answer.body.problem], [true, null]);
+});

@@ -383,6 +383,9 @@ export class Obs {
   /** Counts changes of scene collection. Item numbers of one collection mean something else in the next. */
   private collection = 0;
   private jobCollection = 0;
+  /** The last scene change that OBS reported, and how many there were. */
+  private live = '';
+  private liveChanges = 0;
   private look: { camera: string; casterCameras: number; multi: boolean };
   private store: Store;
   private opts: { target: Target | null; base: string; dir: string; retryMs?: number };
@@ -403,7 +406,12 @@ export class Obs {
   /** Somebody is looking at the OBS panel: do not make them wait for the next try. */
   async fresh(): Promise<ObsStatus> {
     if (this.connection && !this.status.busy) await this.enqueue(() => this.refresh(true)).catch(() => {});
-    else if (!this.connection) { this.delay = this.opts.retryMs ?? RETRY_MS; void this.open(); }
+    else if (!this.connection) {
+      this.delay = this.opts.retryMs ?? RETRY_MS;
+      await this.open();
+      // An answer from before the connection would overwrite the newer status on the page.
+      if (this.connection) await this.queue;
+    }
     return this.status;
   }
 
@@ -434,7 +442,11 @@ export class Obs {
 
   private event(type: string, d: Data) {
     if (type.startsWith('CurrentSceneCollectionChang')) this.collection++;
-    if (type === 'CurrentProgramSceneChanged') return this.update({ scene: sceneId(String(d.sceneName)) });
+    if (type === 'CurrentProgramSceneChanged') {
+      this.live = String(d.sceneName);
+      this.liveChanges++;
+      return this.update({ scene: sceneId(this.live) });
+    }
     if (/^(Scene(Created|Removed|NameChanged)|Input(Created|Removed|NameChanged|SettingsChanged)|CurrentSceneCollectionChanged)$/.test(type)) this.rereadSoon(500);
   }
   private rereadSoon(ms: number) {
@@ -495,8 +507,11 @@ export class Obs {
 
   /** Reads OBS and tells the operators what changed. */
   private async refresh(cameras = false) {
+    const changes = this.liveChanges;
     const snap = await inspect(this.call);
     if (cameras) { const list = await listCameras(this.call, snap); rememberNames(list); this.update({ cameras: list }); }
+    // A change that was reported while OBS was being read is newer than what was read.
+    if (this.liveChanges !== changes) snap.live = this.live;
     const memory = this.memory();
     const { state } = this.store;
     const next = plan(this.call, snap, goalOf(state, this.opts.base, memory.chosen, true), memory);

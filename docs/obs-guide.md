@@ -21,7 +21,7 @@ OBS and the server must run on the same laptop.
    | **TCG Caster** | Background, one or two caster cameras, names |
    | **TCG Waiting Screen** | The waiting screen on its own |
 
-4. **Mac only, once:** OBS for Mac crashes when another program adds the first Browser source, so the page asks you to do it. In OBS, select the scene **TCG Match**. Under **Sources**, click **+** > **Browser**, name it exactly `TCG Overlay`, then click **OK** twice. Click **Send to OBS** again.
+4. **Mac only, once:** OBS for Mac crashes when another program adds the first Browser source, so the page asks you to do it. In OBS, select the scene **TCG Match**. Under **Sources**, click **+** > **Browser**, name it exactly `TCG Overlay`, then click **OK** twice. Back on the page, click **I added it**.
 5. Choose the table camera, and the caster cameras if you use them, then click **Send to OBS** again. The list of cameras is empty until OBS has its first camera source, which the first Send adds. If the system asks, allow OBS to use the camera.
 
 After that:
