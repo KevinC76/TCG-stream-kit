@@ -59,6 +59,7 @@ test('Undo takes back the score, not the clock; saves without a timer still open
   assert.equal(store.canUndo, false);
   const { timer: _, ...old } = initialState();
   assert.equal(restore(old).timer.enabled, true);
+  assert.equal(restore({ ...old, game: 'fab' }).timer.minutes, 55);
 });
 
 test('Yu-Gi-Oh counts in thousands, other games keep their limit', () => {

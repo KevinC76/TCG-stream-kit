@@ -189,7 +189,7 @@ export function restore(saved: any): MatchState {
     boards,
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: mode === 'show' ? 'show' : 'back' },
     waiting: { on: saved.waiting?.on === true, title: text(saved.waiting?.title, 60) ?? base.waiting.title },
-    timer: restoreTimer(saved.timer),
+    timer: saved.timer ? restoreTimer(saved.timer) : timerFor(base.timer, formatOf(saved.game, boards[saved.game as GameId].format).minutes),
   };
 }
 
