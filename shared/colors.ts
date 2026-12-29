@@ -82,6 +82,25 @@ export const COLORS: Record<GameId, Color[]> = {
     { id: 'orange', label: 'Orange', hex: '#e07b2c' },
     { id: 'purple', label: 'Purple', hex: '#8a4aa8' },
   ],
+  lorcana: [
+    { id: 'amber', label: 'Amber', hex: '#f4b223' },
+    { id: 'amethyst', label: 'Amethyst', hex: '#81377b' },
+    { id: 'emerald', label: 'Emerald', hex: '#2f8b3f' },
+    { id: 'ruby', label: 'Ruby', hex: '#d3082f' },
+    { id: 'sapphire', label: 'Sapphire', hex: '#1c89c8' },
+    { id: 'steel', label: 'Steel', hex: '#9fa8b4' },
+  ],
+  yugioh: [
+    { id: 'dark', label: 'DARK', hex: '#6b4a86' },
+    { id: 'light', label: 'LIGHT', hex: '#e9d24a' },
+    { id: 'earth', label: 'EARTH', hex: '#8a6b45' },
+    { id: 'water', label: 'WATER', hex: '#2f86d0' },
+    { id: 'fire', label: 'FIRE', hex: '#d23c2c' },
+    { id: 'wind', label: 'WIND', hex: '#3f9b57' },
+    { id: 'divine', label: 'DIVINE', hex: '#cda32c' },
+    { id: 'spell', label: 'Spell', hex: '#1d9e8a', alone: true },
+    { id: 'trap', label: 'Trap', hex: '#bc5a84', alone: true },
+  ],
 };
 
 /** Several colours mean the card must have all of them. */

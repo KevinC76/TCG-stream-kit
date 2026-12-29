@@ -17,6 +17,8 @@ export interface Format {
   character: string;
   /** One Piece: added to the Life printed on the Leader. Two-player teams start with 2 less. */
   leaderLife?: number;
+  /** Round time. 0 = untimed, which turns the timer off. Not set = 50. */
+  minutes?: number;
 }
 
 /** Formats without a commander or hero still let the operator show any card beside the player. */
@@ -31,6 +33,9 @@ const pk = (id: string, label: string, wins = 2, start = 6): Format => ({ id, la
 const op = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 5, wins, character: 'Leader' });
 const gcg = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 6, wins, character: KEY_CARD });
 const hr = (id: string, label: string, wins = 1): Format => ({ id, label, players: 2, start: 0, target: 9, wins, character: KEY_CARD });
+
+const lor = (id: string, label: string, minutes = 50): Format => ({ id, label, players: 2, start: 0, target: 20, wins: 2, character: KEY_CARD, minutes });
+const ygo = (id: string, label: string, minutes = 50): Format => ({ id, label, players: 2, start: 8000, wins: 2, character: KEY_CARD, minutes });
 
 export const FORMATS: Record<GameId, Format[]> = {
   riftbound: [
@@ -110,6 +115,22 @@ export const FORMATS: Record<GameId, Format[]> = {
     hr('standard', 'Standard'),
     hr('top-cut', 'Top Cut (Bo3)', 2),
     hr('sealed', 'Sealed'),
+  ],
+  // Tournament Rules, July 2026: Swiss rounds 50-60 minutes, single elimination untimed.
+  lorcana: [
+    lor('core', 'Core Constructed'),
+    lor('infinity', 'Infinity Constructed'),
+    lor('top-cut', 'Top Cut (Bo3)', 0),
+    lor('sealed', 'Sealed'),
+    lor('draft', 'Draft'),
+    lor('pack-rush', 'Pack Rush'),
+  ],
+  // Tournament Policy 2.5: rounds of 50 minutes, best of three; the Top 8 is untimed.
+  yugioh: [
+    ygo('advanced', 'Advanced'),
+    ygo('top-cut', 'Top 8 (Bo3)', 0),
+    ygo('traditional', 'Traditional'),
+    ygo('sealed', 'Sealed Deck'),
   ],
 };
 

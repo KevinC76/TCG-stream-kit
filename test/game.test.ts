@@ -4,12 +4,12 @@ import { toggleColor } from '../shared/colors.ts';
 import { FORMATS } from '../shared/formats.ts';
 import { GAME_IDS, initialState, reduce, restore, table, type Action, type MatchState } from '../shared/game.ts';
 
-const run = (...actions: Action[]) => actions.reduce(reduce, initialState());
+const run = (...actions: Action[]) => actions.reduce((s, a) => reduce(s, a), initialState());
 const card = { id: 'x', name: 'Annie', image: '/img/card/riftbound/x' };
 
 test('starting values for each game', () => {
   const { boards } = initialState();
-  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2], [6, 2], [5, 2], [6, 2], [0, 2]]);
+  assert.deepEqual(GAME_IDS.map((g) => [boards[g].scores[0], boards[g].players]), [[0, 2], [40, 2], [20, 2], [5, 2], [6, 2], [5, 2], [6, 2], [0, 2], [0, 2], [8000, 2]]);
 });
 
 test('scores for an inactive game are ignored', () => {
@@ -153,8 +153,8 @@ test('damaged scores in an old file fall back to starting values', () => {
   assert.deepEqual(restore({ game: 'fab', boards: { fab: { scores: ['12', -4, 5000] } } }).boards.fab.scores, [40, 0, 999, 40]);
 });
 
-test('every MTG, Duel Masters, Pokémon, Gundam and Hero Rush format has a slot for a main card', () => {
-  for (const game of ['mtg', 'duel-masters', 'pokemon', 'gundam', 'hero-rush'] as const) for (const f of FORMATS[game]) {
+test('every MTG, Duel Masters, Pokémon, Gundam, Hero Rush, Lorcana and Yu-Gi-Oh! format has a slot for a main card', () => {
+  for (const game of ['mtg', 'duel-masters', 'pokemon', 'gundam', 'hero-rush', 'lorcana', 'yugioh'] as const) for (const f of FORMATS[game]) {
     const s = run({ type: 'setGame', game }, { type: 'setFormat', format: f.id }, { type: 'setCard', slot: 'characters', seat: 0, card });
     assert.ok(table(s).character, f.id);
     assert.equal(s.boards[game].characters[0]?.name, card.name);

@@ -55,7 +55,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
-  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
+  const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, now: Date.now(), motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
   const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
   store.onChange(broadcast);
 
