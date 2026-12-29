@@ -33,6 +33,8 @@ function ScenesPanel({ m, s }: { m: Match; s: MatchState }) {
     match: format.team || board.players === 2 ? 'Table and scores' : board.players === 3 ? 'Three players' : 'Four players',
     caster: s.scenes.casterCameras === 2 ? 'Two cameras' : 'One camera',
     waiting: s.waiting.title,
+    metagame: s.metagame ? `${s.metagame.total} decks` : 'No decks yet',
+    bracket: s.bracket ? `${s.bracket.entrants.length} players` : 'No players yet',
   };
   const show = async (scene: SceneId) => {
     setError('');
