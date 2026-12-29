@@ -240,8 +240,9 @@ test('layout changes: Send moves camera and overlay together; card, logos and Un
   obs.item(MATCH, SOURCES.camera).sceneItemTransform.positionX = 77;
   app.act({ type: 'show', part: 'card', on: true });
   await wait('listed instead of moved', () => app.last().unsent.some((l) => /TCG Table Camera" in "TCG Match" was moved by hand/.test(l)));
+  await wait('the other camera back', () => obs.place(MULTI_SCENE, SOURCES.camera)[0] === 0);
+  await settled(app);
   assert.equal(obs.item(MATCH, SOURCES.camera).sceneItemTransform.positionX, 77);
-  assert.equal(obs.place(MULTI_SCENE, SOURCES.camera)[0], 0);
 });
 
 test('switching scenes, also when the number of players changes', async (t) => {

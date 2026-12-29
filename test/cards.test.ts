@@ -134,12 +134,14 @@ test('import: Lorcast and YGOPRODeck lists become cards, and only the named game
 test('a flood of gallery pictures cannot hold up the card that the operator shows', async (t) => {
   const { dir, asked } = await withCards(t, 'yugioh', ygo(400), () => new Response(new Uint8Array(JPG)));
   const cards = new Cards(dir);
+  t.after(() => cards.stop());
   const small = Array.from({ length: 300 }, (_, i) => cards.image('yugioh', String(i), true));
   const full = Array.from({ length: 50 }, (_, i) => cards.image('yugioh', String(i + 300)));
   cards.want('yugioh', '399');
   assert.ok(await cards.image('yugioh', '399'));
-  assert.ok(asked.length <= 2, `${asked.length} downloads came first`);
-  assert.match(asked.at(-1)!.url, /\/cards\/399\.jpg$/);
+  // One other may already have started, and more may follow while this one is written to the disk.
+  const place = asked.findIndex((a) => a.url.endsWith('/cards/399.jpg'));
+  assert.ok(place === 0 || place === 1, `it was number ${place + 1}`);
   // Above the limit the oldest are given up at once, instead of filling the disk for minutes.
   assert.deepEqual(await Promise.all(small.slice(0, 180)), Array(180).fill(null));
   cards.stop();
