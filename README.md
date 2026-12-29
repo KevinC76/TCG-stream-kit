@@ -19,7 +19,7 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 
 ### Part 2. Download and start the scoreboard
 
-1. At the top of this page, click the green **Code** button, then **Download ZIP**.
+1. At the top of this page, click the green **Code** button, then **Download ZIP**. Only download it here, from `github.com/KevinC76/TCG-stream-kit`: a copy from a chat or another site could have been changed.
 2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On a Mac, double-click it.
 3. Open the extracted folder and double-click:
    - Windows: **Start (Windows).bat**
@@ -185,7 +185,7 @@ The server uses about 100 MB of RAM and almost no CPU while the score is idle. O
 ## Legends without a background (optional)
 
 ```bash
-uv run --python 3.12 --with "rembg[cpu]" scripts/cutout-legends.py
+uv run --python 3.12 --exclude-newer 2026-12-28 --with "rembg[cpu]==2.0.98" scripts/cutout-legends.py
 ```
 
 This needs [uv](https://docs.astral.sh/uv/), about 10 minutes and a reasonably powerful computer. For the store laptop, run it on another computer and copy the `data/legends` folder. Without this step the overlay shows the normal legend card. Replace any untidy result with **Replace image** on the operator page.

@@ -7,5 +7,6 @@ export default defineConfig({
   root: 'web',
   plugins: [react()],
   build: { outDir: '../dist', emptyOutDir: true, target: ['chrome103', 'safari15'] },
-  server: { host: true, proxy: { '/api': api, '/img': api, '/ws': { ...api, ws: true } } },
+  // Vite hands out the files of this project, and data/config.json holds the PIN.
+  server: { fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/**'] }, proxy: { '/api': api, '/img': api, '/ws': { ...api, ws: true } } },
 });

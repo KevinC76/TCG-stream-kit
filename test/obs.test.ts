@@ -115,7 +115,7 @@ test('an empty OBS on a Mac: the first Browser source is asked for, then Send fi
 });
 
 test('a Browser source that kept its name becomes the overlay, but one with a page of the user does not', async (t) => {
-  for (const [settings, left] of [[{}, false], [{ url: 'https://obsproject.com/browser-source' }, false], [{ url: 'https://alerts.example/' }, true]] as const) {
+  for (const [settings, left] of [[{}, false], [{ url: 'https://obsproject.com/browser-source' }, false], [{ url: 'https://alerts.example/' }, true], [{ url: 'https://obsproject.com.evil.example/' }, true], [{ is_local_file: true, local_file: '/shop/scores.html' }, true]] as const) {
     const obs = await fakeObs(t, MAC);
     const app = await start(t, obs);
     await app.online();

@@ -172,3 +172,11 @@ test('One Piece pictures come from this server, because their site refuses other
   const picture = await get('/img/card/one-piece/0?s=1');
   assert.deepEqual([picture.statusCode, picture.headers['content-type']], [200, 'image/jpeg']);
 });
+
+test('a card list cannot send the browser or the server to another address', async (t) => {
+  const bad = ['http://images.ygoprodeck.com/a.jpg', 'https://192.168.1.1/reboot', 'https://evil.example/a.jpg', 'https://storage.googleapis.com/other/a.png', 'https://cards.lorcast.io.evil.example/a.jpg'];
+  const { app, asked } = await withCards(t, 'fab', [...bad, 'https://storage.googleapis.com/fabmaster/a.png'], () => new Response(new Uint8Array(JPG)));
+  for (const i of bad.keys()) for (const size of ['', '?s=1']) assert.equal((await app.inject(`/img/card/fab/${i}${size}`)).statusCode, 404, bad[i] + size);
+  assert.deepEqual(asked, []);
+  assert.equal((await app.inject(`/img/card/fab/${bad.length}`)).statusCode, 200);
+});

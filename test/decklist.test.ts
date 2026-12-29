@@ -146,3 +146,13 @@ test('rows that Excel put in one cell are split again, but names with a comma ar
   assert.equal(counted(unwrap(cells('"Hero,Count"\n"""Bravo, Showstopper"",5"\n"""Kano, Dracai of Aether"",3"'))), 'Bravo, Showstopper=5 Kano, Dracai of Aether=3');
   for (const text of ['Hero\n"Bravo, Showstopper"\n"Kano, Dracai of Aether"', '"Bravo, Showstopper"\n"Kano, Dracai of Aether"', 'Player,Hero\nAyu,"Bravo, Showstopper"\nBudi,Kano']) assert.deepEqual(unwrap(cells(text)), cells(text));
 });
+
+test('a small file whose cells hold hundreds of others is refused before it fills the memory', () => {
+  const wide = 'a,'.repeat(150);
+  const bomb = (heading: string) => [[heading], ...Array.from({ length: 1999 }, () => [wide])];
+  assert.throws(() => unwrap(bomb('Hero,Count')), /more than 200000 cells/);
+  assert.equal(unwrap(bomb('some,text')).length, 2000);
+  const budget = { cells: 7 };
+  assert.equal(unwrap([['Hero,Count'], ['Kano,3']], budget)[1].length, 2);
+  assert.throws(() => unwrap([['Hero,Count'], ['Kano,3']], budget), /cells/, 'the sheets of a file share one limit');
+});

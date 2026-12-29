@@ -2,10 +2,11 @@
 import * as decklist from '../../../shared/decklist.ts';
 import * as sheet from '../../../shared/sheet.ts';
 
-const unwrapped = (s: sheet.Sheet): sheet.Sheet => ({ ...s, rows: decklist.unwrap(s.rows) });
+/** The sheets of one file share one limit. */
+const unwrapped = (sheets: sheet.Sheet[]) => { const budget = { cells: sheet.MAX_CELLS }; return sheets.map((s) => ({ ...s, rows: decklist.unwrap(s.rows, budget) })); };
 const jobs = {
-  file: async (name: string, bytes: Uint8Array) => (await sheet.readSheets(name, bytes)).map(unwrapped),
-  pasted: async (text: string) => [unwrapped(sheet.readPasted(text))],
+  file: async (name: string, bytes: Uint8Array) => unwrapped(await sheet.readSheets(name, bytes)),
+  pasted: async (text: string) => unwrapped([sheet.readPasted(text)]),
   columns: async (...a: Parameters<typeof decklist.guessColumns>) => decklist.guessColumns(...a),
   decks: async (...a: Parameters<typeof decklist.countDecks>) => decklist.countDecks(...a),
   entrants: async (...a: Parameters<typeof decklist.toEntrants>) => decklist.toEntrants(...a),
