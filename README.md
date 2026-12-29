@@ -103,7 +103,7 @@ For tournaments, the operator page has two more views:
 
 ![A bracket of eight players on stream](docs/images/top-cut.jpg)
 
-[Every page, explained](docs/pages.md#metagame-view) shows each step, and [Files for a tournament](docs/tournament-files.md) has examples to fill in.
+[Every page, explained](docs/pages.md#metagame-view) shows each step, and [Tournament files](docs/tournament-files.md) has examples to fill in.
 
 ### The waiting screen
 
