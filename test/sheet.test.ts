@@ -17,11 +17,13 @@ const book = (sheets: string[], extra: Record<string, string | Uint8Array> = {},
   ...Object.fromEntries(sheets.map((s, i) => [`xl/worksheets/s${i}.xml`, s])), ...extra,
 }, deflate);
 const xlsx = async (bytes: Uint8Array) => readSheets('a.xlsx', bytes);
+/** Time of the processor, so other programs on a busy computer do not count. */
+const cpu = (start: NodeJS.CpuUsage) => process.cpuUsage(start).user / 1000;
 /** Refused with a message for the operator that names the file, and quickly. */
 async function refused(bytes: Uint8Array, message: RegExp, name = 'a.xlsx', ms = 1500) {
-  const start = performance.now();
+  const start = process.cpuUsage();
   await assert.rejects(readSheets(name, bytes), (err: Error) => { assert.ok(err instanceof SheetError); assert.ok(err.message.startsWith(`${name}: `), err.message); assert.match(err.message, message); return true; });
-  const took = performance.now() - start;
+  const took = cpu(start);
   assert.ok(took < ms, `took ${Math.round(took)} ms`);
 }
 
@@ -149,8 +151,6 @@ test('limits: rows, columns, cells and text', async () => {
   assert.ok(MAX_CELLS > MAX_ROWS * 10);
 });
 
-/** Time of the processor, so other programs on a busy computer do not count. */
-const cpu = (start: NodeJS.CpuUsage) => process.cpuUsage(start).user / 1000;
 test('text made to slow the reader down is still quick', async () => {
   const n = 1_500_000;
   for (const s of [' '.repeat(n), '"'.repeat(n), `a${' "'.repeat(n / 2)}`, 'a '.repeat(n / 2), '<'.repeat(n)]) {

@@ -125,3 +125,15 @@ test('sample files: both formats and both shapes give the counts they were made 
     assert.deepEqual([seen[0], seen[2]], [seen[1], seen[3]], `${game}: CSV and XLSX hold the same table`);
   }
 });
+
+test('points are never taken for a number of decks', () => {
+  const people = '1|Budi|Bravo|12\n2|Sari|Kano|9\n3|Adi|Bravo|9';
+  for (const name of ['Full Name', 'Nama Lengkap', 'Pilot', 'Nama Siswa', 'Gamer Tag'])
+    assert.equal(short(read(`Rank|${name}|Hero|Total\n${people}`)), 'Bravo=2 Kano=1', name);
+  assert.equal(short(read('Rank|Hero|Total\n1|Bravo|12\n2|Kano|9\n3|Bravo|9')), 'Bravo=2 Kano=1');
+  // A list of decks may have a rank and a second column too.
+  assert.equal(short(read('Rank|Hero|Class|Total\n1|Bravo|Guardian|12\n2|Kano|Wizard|9\n3|Fai|Ninja|2\n4|Oldhim|Guardian|1')), 'Bravo=12 Kano=9 Fai=2 Oldhim=1');
+  assert.equal(short(read('Hero|Pilots\nBravo|3\nKano|2')), 'Bravo=3 Kano=2');
+  // Without a deck column the operator chooses, so no name of a player is looked up.
+  for (const head of ['Player|Total', 'Pemain|Jumlah', 'Nama Peserta|Total']) assert.equal(guess(`${head}\nBudi|12\nSari|9`).deck, null, head);
+});

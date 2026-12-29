@@ -57,7 +57,9 @@ export function MetagameView({ m, s, open }: { m: Match; s: MatchState; open: bo
       unknown: cards && (DECK_IS_CARD.includes(game) ? decks.filter((d) => !cards[d.name]).map((d) => d.name) : []),
     });
   });
-  const again = () => { l.clear(); setDraft(null); setText(''); setAdding(true); };
+  /** An older draft must not come back in place of the new list. */
+  const begin = () => { setDraft(null); setAdding(true); };
+  const again = () => { l.clear(); setText(''); begin(); };
   const save = () => { m.act({ type: 'metagame', game, rows: draft!.decks }); l.setError(''); setAdding(false); scrollTo(0, 0); };
 
   return (
@@ -68,10 +70,10 @@ export function MetagameView({ m, s, open }: { m: Match; s: MatchState; open: bo
         <>
           <h3>Upload the list of decks</h3>
           <p className="lead">One row per player, or one row per deck with a count. Player names stay on this device.</p>
-          <FileButton l={{ ...l, file: (f) => { setAdding(true); return l.file(f); } }} primary>Choose an Excel or CSV file</FileButton>
+          <FileButton l={{ ...l, file: (f) => { begin(); return l.file(f); } }} primary>Choose an Excel or CSV file</FileButton>
           {l.error && <p className="note bad" role="alert">{l.error}</p>}
           <label className="field"><span>Or paste from a spreadsheet</span><textarea rows={5} value={text} spellCheck={false} placeholder={`Name\t${word}`} onChange={(e) => setText(e.target.value)} /></label>
-          <button className="btn" disabled={!text.trim() || l.busy} onClick={() => { setAdding(true); void l.paste(text); }}>Use the pasted list</button>
+          <button className="btn" disabled={!text.trim() || l.busy} onClick={() => { begin(); void l.paste(text); }}>Use the pasted list</button>
           <div className="samples">
             <p className="lead">No list yet? Examples for {GAMES[game].label}:</p>
             <p>One row per player: <a href={`/samples/${game}-players.xlsx`} download>Excel</a> <a href={`/samples/${game}-players.csv`} download>CSV</a></p>

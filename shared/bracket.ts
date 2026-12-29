@@ -1,5 +1,7 @@
 /** Single-elimination top cut for 2 to 32 players. Only the winners are stored; every match follows from them. */
 
+import { text } from './metagame.ts';
+
 export const MIN_CUT = 2;
 export const MAX_CUT = 32;
 
@@ -67,7 +69,6 @@ export function bracketAffected(b: Bracket, round: number, match: number): numbe
   return lost;
 }
 
-const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const cleanEntrants = (list: unknown): Entrant[] | null => {
   if (!Array.isArray(list) || list.length < MIN_CUT || list.length > MAX_CUT) return null;
   const clean = list.map((e) => ({ name: text(e?.name, 40), deck: text(e?.deck, 60) }));

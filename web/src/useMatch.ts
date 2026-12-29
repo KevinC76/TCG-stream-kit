@@ -51,7 +51,6 @@ export function useMatch() {
       const feed = () => { heard = Date.now(); clearTimeout(watchdog); watchdog = setTimeout(end, SILENCE_MS); };
       feed();
       ws.onopen = () => {
-        retry = 0;
         feed();
         const pin = sessionStorage.getItem(PIN_KEY);
         if (pin && location.pathname.startsWith('/control')) { triedPin.current = pin; ws.send(JSON.stringify({ type: 'auth', pin })); }
@@ -63,6 +62,8 @@ export function useMatch() {
         feed();
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.type === 'state') {
+          // Not in onopen: a server with too many pages opens the connection and closes it at once.
+          retry = 0;
           if (build !== null && m.build !== build) return location.reload();
           build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setMotions(m.motions); sync(m.now); setOnline(true);
         }

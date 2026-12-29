@@ -34,7 +34,11 @@ const TAPS = 60;
 const TAPS_PER_SECOND = 20;
 const isLocal = (ip: string) => /^(::ffff:)?127\.|^::1$/.test(ip);
 /** Other names could belong to a website that points its own name at this computer. */
-const isOwnName = (name: string) => name === 'localhost' || isIP(name.replace(/^\[|\]$/g, '')) > 0 || [hostname(), `${hostname().replace(/\.local$/i, '')}.local`].some((n) => n.toLowerCase() === name);
+const isOwnName = (name: string) => {
+  const own = hostname().split('.')[0].toLowerCase();
+  // Routers add an ending of their own. None of these can be bought by a website.
+  return name === 'localhost' || isIP(name.replace(/^\[|\]$/g, '')) > 0 || name === own || ['local', 'lan', 'home', 'home.arpa', 'internal', 'localdomain', 'fritz.box'].some((end) => name === `${own}.${end}`);
+};
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
@@ -63,9 +67,14 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   /** Other sites open on the same phone must not send commands to this server. */
-  const sameOrigin = (req: FastifyRequest) => {
+  const refusal = (req: FastifyRequest) => {
     const { origin, host } = req.headers;
-    try { return isOwnName(new URL(`http://${host}`).hostname) && (!origin || new URL(origin).host === host); } catch { return false; }
+    try {
+      const own = new URL(`http://${host}`);
+      if (!isOwnName(own.hostname)) return `This name does not belong to the scoreboard. Use the address with numbers, for example http://${lanAddresses()[0] ?? '192.168.1.10'}:${opts.port}. The operator page lists it under Addresses.`;
+      if (!origin || new URL(origin).host === own.host) return null;
+    } catch { /* not an address */ }
+    return 'Origin not allowed.';
   };
 
   const sendText = (ws: WebSocket, text: string) => {
@@ -97,7 +106,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
 
   app.addHook('onRequest', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "frame-ancestors 'self'");
-    if (!sameOrigin(req)) return reply.code(403).send({ error: 'Origin not allowed.' });
+    const error = refusal(req);
+    // Somebody who typed the address reads this in the browser.
+    if (error) return reply.code(403).send(/^\/(api|img|ws)\b/.test(req.url) ? { error } : error);
   });
 
   const perAddress = new Map<string, number>();

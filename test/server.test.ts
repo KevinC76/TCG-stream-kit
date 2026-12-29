@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect, type AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
@@ -435,9 +435,13 @@ test('a website cannot lock the operator out, and a name that is not ours is ref
   for (let i = 0; i < 8; i++) assert.equal((await get({ 'x-pin': '000000' })).statusCode, 401);
   assert.equal((await get({ 'x-pin': PIN })).statusCode, 429);
   // A site that points its own name at this computer sends a matching Origin.
-  for (const host of ['evil.example:3000', 'localhost.evil.example', '127.0.0.1.evil.example']) assert.equal((await app.inject({ url: '/api/info', headers: { host, origin: `http://${host}` } })).statusCode, 403, host);
-  for (const host of ['localhost:3000', '192.168.1.7:3000', '[::1]:3000']) {
-    const res = await app.inject({ url: '/api/info', headers: { host, origin: `http://${host}` } });
+  for (const host of ['evil.example:3000', 'localhost.evil.example', '127.0.0.1.evil.example', `${hostname().split('.')[0]}.evil.example`]) assert.equal((await app.inject({ url: '/api/info', headers: { host, origin: `http://${host}` } })).statusCode, 403, host);
+  const page = await app.inject({ url: '/score', headers: { host: 'evil.example:3000' } });
+  assert.deepEqual([page.statusCode, page.headers['content-type']], [403, 'text/plain; charset=utf-8']);
+  assert.match(page.body, /Use the address with numbers, for example http:\/\/\d/);
+  const own = hostname().split('.')[0];
+  for (const host of ['localhost:3000', '192.168.1.7:3000', '[::1]:3000', `${own}:3000`, `${own}.local:3000`, `${own}.lan:3000`, `${own}.fritz.box:3000`]) {
+    const res = await app.inject({ url: '/api/info', headers: { host, origin: `http://${host.toLowerCase()}` } });
     assert.deepEqual([res.statusCode, res.headers['x-content-type-options'], res.headers['content-security-policy']], [200, 'nosniff', "frame-ancestors 'self'"], host);
   }
 });

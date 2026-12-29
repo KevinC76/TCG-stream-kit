@@ -147,18 +147,18 @@ test('a flood of gallery pictures cannot hold up the card that the operator show
 });
 
 test('downloads: six at a time, and the card that the operator shows goes first', async (t) => {
-  let running = 0, most = 0;
+  // Every download waits until the test lets it go, so the speed of the computer does not matter.
+  const held: (() => void)[] = [];
   const { dir, asked } = await withCards(t, 'pokemon', Array.from({ length: 60 }, (_, i) => `https://images.pokemontcg.io/set/${i}.png`), async () => {
-    most = Math.max(most, ++running);
-    await new Promise((r) => setTimeout(r, 10));
-    running--;
+    await new Promise<void>((go) => held.push(go));
     return new Response(new Uint8Array(JPG));
   });
+  const until = async (n: number) => { while (asked.length < n) await new Promise((r) => setTimeout(r, 1)); await new Promise((r) => setTimeout(r, 5)); assert.equal(asked.length, n); };
   const cards = new Cards(dir);
   const all = Array.from({ length: 60 }, (_, i) => cards.image('pokemon', String(i)));
   cards.want('pokemon', '59');
-  assert.ok(await cards.image('pokemon', '59'));
-  assert.ok(asked.length <= 14, `${asked.length} downloads came first`);
+  await until(6);
+  for (let n = 7; n <= 60; n++) { held.shift()!(); await until(n); if (n === 7) assert.match(asked[6].url, /\/59\.png$/); }
+  held.forEach((go) => go());
   assert.ok((await Promise.all(all)).every(Boolean));
-  assert.equal(most, 6);
 });

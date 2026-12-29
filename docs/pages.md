@@ -178,7 +178,7 @@ A knockout bracket for 2 to 32 players.
 | Control | What it does |
 | --- | --- |
 | A player's name | That player wins the match and moves on. Press again to clear the result. If the player already moved on, the page asks first, because later results are cleared. |
-| **Play on the table** | Puts both names and the round on the scoreboard, with a fresh score. It asks first when the table has a score. Only for formats with two players. |
+| **Play on the table** | Puts both names and the round on the scoreboard, with a fresh score. It asks first when the table has a score, a card or round wins. Only for formats with two players. |
 | **Edit players** | Corrects a name or deck. The results stay. **New bracket** and **Clear bracket** are here too. |
 | **Take turns**, **Top half**, **Bottom half** | Above 16 players the stream shows half of the bracket. The halves change every 20 seconds, or stay on the one you choose. |
 

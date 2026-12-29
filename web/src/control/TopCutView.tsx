@@ -133,6 +133,9 @@ function Results({ m, s, b, ask, onNew }: { m: Match; s: MatchState; b: Bracket;
   const [error, setError] = useState('');
   // Phones start at the first round that is not finished.
   const [open, setOpen] = useState(() => { const r = rounds.findIndex((list) => list.some((x) => !x.winner)); return r < 0 ? rounds.length - 1 : r; });
+  // A new bracket of the same size starts at the first round again.
+  const fresh = b.winners.every((round) => round.every((w) => w === null));
+  useEffect(() => { if (fresh) setOpen(0); }, [fresh]);
   const at = Math.min(open, rounds.length - 1);
   const { board, sides } = table(s);
   const duel = board.players === 2;
@@ -155,9 +158,10 @@ function Results({ m, s, b, ask, onNew }: { m: Match; s: MatchState; b: Bracket;
   };
   const play = (round: number, match: number, x: BracketMatch) => {
     const go = () => m.act({ type: 'bracketTable', round, match });
-    const idle = s.gameWins.every((n) => n === 0) && board.scores.slice(0, sides).every((n, i) => n === starts(s.game, board)[i]);
+    const cards = [...board.characters, ...board.battlefields.flat(), s.spotlight.card];
+    const idle = [...s.gameWins, ...s.roundWins].every((n) => n === 0) && !cards.some(Boolean) && board.scores.slice(0, sides).every((n, i) => n === starts(s.game, board)[i]);
     if (idle) return go();
-    ask({ title: 'Replace the match on the table?', text: `${s.names[0]} and ${s.names[1]} have a score. The names become ${x.seeds.map((seed) => name(seed!)).join(' and ')}, and score, cards, game wins and round wins start again.`, yes: 'Play on the table', run: go });
+    ask({ title: 'Replace the match on the table?', text: `${s.names[0]} and ${s.names[1]} are on the scoreboard. The names become ${x.seeds.map((seed) => name(seed!)).join(' and ')}, and score, cards, game wins and round wins start again.`, yes: 'Play on the table', run: go });
   };
   const side = (x: BracketMatch, r: number, i: number, k: 0 | 1) => {
     const seed = x.seeds[k];
@@ -195,7 +199,7 @@ function Results({ m, s, b, ask, onNew }: { m: Match; s: MatchState; b: Bracket;
                   const now = isNow(r, i) && !x.winner;
                   return (
                     <div key={i} className={`bm ${now ? 'now' : ''}`}>
-                      {now && <p>On the table</p>}
+                      {now && <p>{x.seeds.every((seed, k) => name(seed!) === s.names[k]) ? 'On the table' : 'On the table, with other names'}</p>}
                       {([0, 1] as const).map((k) => side(x, r, i, k))}
                       {duel && !x.winner && !x.seeds.includes(null) && <button className="link" onClick={() => play(r, i, x)}>{now ? 'Put on the table again' : 'Play on the table'}</button>}
                     </div>

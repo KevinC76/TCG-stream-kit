@@ -293,6 +293,14 @@ async function metagameView(k: Kit) {
   await press(op, 'Save for later');
   await k.until('the pasted list', () => k.state.metagame?.total === 13);
   assert.equal(k.obs.scene, 'match');
+  // Somebody else removed the list. A new file must not bring the old one back.
+  k.act({ type: 'metagameClear' });
+  await op.getByRole('heading', { name: 'Upload the list of decks' }).waitFor();
+  await file.setInputFiles(csv('new.csv', [['Legend', 'Count'], ['Pale Duelist', '7']]));
+  await press(op, 'Continue');
+  await op.getByRole('heading', { name: '7 players, 1 Legend' }).waitFor();
+  await press(op, 'Save for later');
+  await k.until('the new list', () => k.state.metagame?.total === 7);
   await press(op, 'Clear');
   await k.until('no metagame', () => k.state.metagame === null);
   await op.getByRole('heading', { name: 'Upload the list of decks' }).waitFor();
@@ -376,11 +384,12 @@ async function topCutView(k: Kit) {
   await k.until('the names on the table', () => k.state.names[0] === q1 && k.state.names[1] === q5);
   assert.equal(k.state.roundLabel, 'Semifinals');
   await semi.getByText('On the table', { exact: true }).waitFor();
-  k.act({ type: 'score', game: 'riftbound', side: 0, delta: 3 });
-  await k.until('a score', () => k.state.boards.riftbound.scores[0] === 3);
+  // Round wins at the starting score are a match as well.
+  k.act({ type: 'addWins', field: 'roundWins', side: 0, delta: 1 });
+  await k.until('a round win', () => k.state.roundWins[0] === 1);
   const other = op.getByRole('region', { name: 'Semifinals', exact: true }).locator('.bm').nth(1);
   await other.getByRole('button', { name: 'Play on the table' }).click();
-  await op.getByText(`${q1} and ${q5} have a score.`).waitFor();
+  await op.getByText(`${q1} and ${q5} are on the scoreboard.`).waitFor();
   await press(op, 'Cancel');
   assert.equal(k.state.names[0], q1);
   await winner(q4, 'Quarterfinals').click();
@@ -389,7 +398,7 @@ async function topCutView(k: Kit) {
   await shot(k, op, 'control-topcut-2.png');
   await other.getByRole('button', { name: 'Play on the table' }).click();
   await op.locator('dialog').getByRole('button', { name: 'Play on the table' }).click();
-  await k.until('the other match', () => k.state.names[0] === q6 && k.state.boards.riftbound.scores[0] === 0);
+  await k.until('the other match', () => k.state.names[0] === q6 && k.state.roundWins[0] === 0);
   k.act({ type: 'setFormat', format: 'war' });
   await op.getByText('choose a format for two players first').waitFor();
   assert.equal(await op.getByRole('button', { name: /on the table/i }).count(), 0);

@@ -24,7 +24,7 @@ export const DECK_WORD: Record<GameId, string> = {
 /** Games where the name is a card, so it can be shown with its picture. */
 export const DECK_IS_CARD: GameId[] = ['riftbound', 'fab', 'one-piece'];
 
-const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 /** `localUrl` only lets through pictures of this server. */
 export function cleanMetagame(game: GameId, rows: unknown, localUrl: (u: unknown) => string | null): Metagame | null {

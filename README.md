@@ -55,6 +55,8 @@ OBS now has these scenes, in the **Scenes** box at the bottom left:
 | **TCG Waiting Screen** | Before and between matches |
 | **TCG Match** | Two players, or two teams |
 | **TCG Match (3-4 players)** | Commander and other games with 3 or 4 separate players |
+| **TCG Metagame** | How many players brought each deck, from the **Metagame** view |
+| **TCG Top Cut** | The bracket, from the **Top cut** view |
 
 Click a scene to show it, in OBS or on the operator page. If the button does not work, double-click **Connect OBS (Windows).bat** or **Connect OBS (Mac).command** in the scoreboard folder: it makes the same scenes.
 

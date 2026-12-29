@@ -31,9 +31,10 @@ const ROLES = [
   ['deck', set('deck decks decklist dek hero heroes legend legends legenda leader leaders archetype archetypes arketipe commander ink inks tinta')],
   ['color', COLOR_WORDS],
   ['place', set('place placement placing rank ranking standing standings seed peringkat posisi position pos juara urutan')],
-  ['player', set('player players name names nama pemain peserta participant participants username nickname')],
+  ['player', set('player players name names nama pemain peserta participant participants pilot pilots username nickname')],
 ] as const;
-const FILLERS = set('name names nama type of the by main used played player players pemain peserta number first second');
+const FILLERS = set('name names nama type of the by main used played player players pemain peserta number first second full lengkap');
+const NAME_WORDS = set('name names nama');
 type Role = (typeof ROLES)[number][0];
 
 /** What a heading stands for. Every word has to be known: "Deck URL" and "Total points" are something else. */
@@ -134,10 +135,12 @@ export function guessColumns(game: GameId, rows: string[][]): Columns {
     let deck = (game === 'lorcana' ? inks[0] : decks.find((c) => c.title.includes(word))) ?? decks.at(0);
     let player = is('player').find((c) => !c.numeric);
     let count = is('count').find((c) => c.numeric || !c.size) ?? [...is('player'), ...is('deck')].find((c) => c.numeric) ?? is('count').at(0);
-    // "Nama, Jumlah": the name is the deck.
-    if (!deck && count && player) { deck = player; player = undefined; }
-    // With one row per player a total is something else, such as points.
-    if (player && deck) count = undefined;
+    // "Nama, Jumlah": the name is the deck. "Pemain, Total" is a list of points, and those names are of people.
+    if (!deck && count && player?.title.every((w) => NAME_WORDS.has(w))) { deck = player; player = undefined; }
+    // With one row per player a total is something else, such as points. The heading of the names may be unknown,
+    // but nearly every name is there once, and a deck that comes back in a list of places is a player's deck.
+    const names = all.some((c) => !c.role && !c.numeric && !c.link && c.size > 2 && c.size >= data.length * 0.9 && c.distinct >= c.size * 0.9);
+    if (deck && (player || names || (is('place').length && deck.distinct < deck.size))) count = undefined;
     return { ...none, deck: deck?.col ?? null, deck2: game === 'lorcana' && inks.length > 1 ? inks[1].col : null, count: count?.col ?? null, player: player?.col ?? null, place: is('place')[0]?.col ?? null };
   }
 
