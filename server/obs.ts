@@ -118,7 +118,8 @@ export function loadMemory(dir: string): Memory {
   return {
     chosen: choice(m.chosen), sent: choice(m.sent),
     canvas: m.canvas?.width > 0 && m.canvas?.height > 0 ? m.canvas : null,
-    placed: Object.fromEntries(Object.entries(isObject(m.placed) ? m.placed : {}).filter(([, p]) => isObject(p) && isObject(p.set))),
+    placed: Object.fromEntries(Object.entries(isObject(m.placed) ? m.placed : {}).filter(([, p]) => isObject(p) && isObject(p.set))
+      .map(([key, { kept, ...p }]) => [key, isObject(kept) && isObject(kept.at) && isObject(kept.want) ? { ...p, kept } : p])) as Memory['placed'],
   };
 }
 export function saveMemory(dir: string, memory: Memory) {
@@ -232,13 +233,13 @@ function usualPlaces(scene: string, source: string, snap: Snapshot): Data[] {
 
 /** what = for an error ("Could not <what>"). line = for the list of unsent changes; '' when another line covers it. */
 interface Step { what: string; line: string; run: () => Promise<unknown> }
-export interface Plan { build: Step[]; move: Step[]; moved: { name: string; keep: () => void; replace: Step }[]; settle: () => void; added: string[] }
+export interface Plan { build: Step[]; move: Step[]; /** Caster cameras that are hidden now. */ show: Step[]; moved: { name: string; keep: () => void; replace: Step }[]; settle: () => void; added: string[] }
 
 /** Compares OBS with the goal. Nothing changes until the steps run. No steps = up to date. */
 export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Plan {
   const { placed } = memory;
   const inputs = new Set(snap.inputs.keys());
-  const result: Plan = { build: [], move: [], moved: [], added: [], settle: () => { memory.canvas = { width: snap.width, height: snap.height }; } };
+  const result: Plan = { build: [], move: [], show: [], moved: [], added: [], settle: () => { memory.canvas = { width: snap.width, height: snap.height }; } };
   const current = (source: string): string => String(snap.settings.get(source)?.[snap.device] ?? '');
   const tableId = goal.cameras.table ?? (current(SOURCES.camera) || null);
   const scenes = design({ ...goal, cameras: { ...goal.cameras, table: tableId } });
@@ -275,7 +276,7 @@ export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Pl
       const record = placed[key];
       const wrongAddress = isPage && snap.inputs.has(source) && snap.settings.get(source)?.url !== goal.base + PATHS[source];
       // The Browser source that a Mac user added by hand still has OBS's own settings.
-      const byHand = wrongAddress && !record && source === SOURCES.overlay && scene === SCENES.match.obs;
+      const byHand = wrongAddress && !record && !/\/overlay$/.test(String(snap.settings.get(source)?.url)) && source === SOURCES.overlay && scene === SCENES.match.obs;
       if (wrongAddress && !addresses.has(source)) {
         addresses.add(source);
         const settings = byHand ? page(source) : { url: goal.base + PATHS[source] };
@@ -323,7 +324,7 @@ export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Pl
         else if (!(record?.kept && near(now, record.kept.at) && near(target, record.kept.want)))
           result.moved.push({ name: `"${source}" in "${scene}"`, replace: place, keep: () => { placed[key] = { set: record?.set ?? target, kept: { at: Object.fromEntries(Object.keys(target).map((k) => [k, now[k]])), want: target } }; } });
         // Only the caster cameras are switched on and off by the app. A page the user hid stays hidden.
-        if (!isPage && scene === SCENES.caster.obs && item.sceneItemEnabled === false) result.move.push({ what: `show "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(id, true) });
+        if (!isPage && scene === SCENES.caster.obs && item.sceneItemEnabled === false) result.show.push({ what: `show "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(id, true) });
       }
     }
   }
@@ -341,7 +342,7 @@ export async function carryOut(p: Plan, moved: 'keep' | 'replace') {
     try { await step.run(); } catch (err) { throw new ObsError(`Could not ${step.what}. ${(err as Error).message}`, err instanceof ObsError ? err.why : 'step'); }
   };
   for (const step of p.build) await run(step);
-  const results = await Promise.allSettled([...p.move, ...(moved === 'replace' ? p.moved.map((m) => m.replace) : [])].map(run));
+  const results = await Promise.allSettled([...p.move, ...p.show, ...(moved === 'replace' ? p.moved.map((m) => m.replace) : [])].map(run));
   const failed = results.find((r) => r.status === 'rejected');
   if (failed) throw failed.reason;
   if (moved === 'keep') for (const m of p.moved) m.keep();
@@ -378,7 +379,10 @@ export class Obs {
   private reread: ReturnType<typeof setTimeout> | undefined;
   /** One job at a time: two operators can press Send together. */
   private queue: Promise<unknown> = Promise.resolve();
-  private look: string;
+  /** Counts changes of scene collection. Item numbers of one collection mean something else in the next. */
+  private collection = 0;
+  private jobCollection = 0;
+  private look: { camera: string; casterCameras: number; multi: boolean };
   private store: Store;
   private opts: { target: Target | null; base: string; dir: string; retryMs?: number };
   private onStatus: (s: ObsStatus) => void;
@@ -428,6 +432,7 @@ export class Obs {
   }
 
   private event(type: string, d: Data) {
+    if (type.startsWith('CurrentSceneCollectionChang')) this.collection++;
     if (type === 'CurrentProgramSceneChanged') return this.update({ scene: sceneId(String(d.sceneName)) });
     if (/^(Scene(Created|Removed|NameChanged)|Input(Created|Removed|NameChanged|SettingsChanged)|CurrentSceneCollectionChanged)$/.test(type)) this.rereadSoon(500);
   }
@@ -446,11 +451,21 @@ export class Obs {
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(job);
+    const result = this.queue.then(() => { this.jobCollection = this.collection; return job(); });
     this.queue = result.catch(() => {});
     return result;
   }
-  private call: Call = (type, data) => (this.connection ? this.connection.call(type, data) : Promise.reject(new ObsError(this.status.problem ?? PROBLEMS.closed, 'closed')));
+  private call: Call = (type, data) => (this.collection !== this.jobCollection ? Promise.reject(new ObsError('OBS changed to another scene collection. Try again.')) : this.connection ? this.connection.call(type, data) : Promise.reject(new ObsError(this.status.problem ?? PROBLEMS.closed, 'closed')));
+
+  /** Kept here while the file cannot be written, so OBS and the overlay still agree. */
+  private unsaved: Memory | null = null;
+  private memory() { return this.unsaved ?? loadMemory(this.opts.dir); }
+  private remember(memory: Memory) {
+    try { saveMemory(this.opts.dir, memory); this.unsaved = null; } catch (err) {
+      this.unsaved = memory;
+      console.warn('Could not save obs.json:', (err as Error).message);
+    }
+  }
 
   /** Lines that follow from the operator's choices alone. */
   private choices(memory: Memory): string[] {
@@ -463,7 +478,7 @@ export class Obs {
   }
 
   private offline(problem: string) {
-    const memory = loadMemory(this.opts.dir);
+    const memory = this.memory();
     const { canvas, placed } = memory;
     const lines = this.choices(memory);
     if (memory.chosen.table !== memory.sent.table) lines.push(cameraLine(SOURCES.camera, memory.chosen.table));
@@ -481,7 +496,7 @@ export class Obs {
   private async refresh(cameras = false) {
     const snap = await inspect(this.call);
     if (cameras) { const list = await listCameras(this.call, snap); rememberNames(list); this.update({ cameras: list }); }
-    const memory = loadMemory(this.opts.dir);
+    const memory = this.memory();
     const { state } = this.store;
     const next = plan(this.call, snap, goalOf(state, this.opts.base, memory.chosen, true), memory);
     const now = plan(this.call, snap, goalOf(state, this.opts.base, memory.sent), memory);
@@ -492,7 +507,7 @@ export class Obs {
       needsBrowserSource: snap.needsBrowserSource && snap.scenes.has(SCENES.match.obs),
       chosen: { ...memory.chosen, table: memory.chosen.table ?? (String(snap.settings.get(SOURCES.camera)?.[snap.device] ?? '') || null) },
       unsent: [...new Set([
-        ...this.choices(memory), ...next.build.map((s) => s.line), ...now.move.map((s) => s.line), ...now.moved.map((m) => `${m.name} was moved by hand`),
+        ...this.choices(memory), ...next.build.map((s) => s.line), ...[...now.move, ...now.show].map((s) => s.line), ...now.moved.map((m) => `${m.name} was moved by hand`),
         snap.needsBrowserSource ? 'The pages, after you add the first Browser source by hand' : '', wrongMatch ? `The live scene should be "${wrongMatch}"` : '',
       ])].filter(Boolean),
     });
@@ -506,27 +521,34 @@ export class Obs {
   }
   private addSceneSwitch(p: Plan, snap: Snapshot) {
     const sceneName = this.wrongMatchScene(snap);
-    if (sceneName) p.move.push({ what: `switch to "${sceneName}"`, line: '', run: () => this.call('SetCurrentProgramScene', { sceneName }) });
+    // Somebody at OBS may have left the match since the snapshot, and that choice wins.
+    if (sceneName) p.move.push({ what: `switch to "${sceneName}"`, line: '', run: async () => {
+      if (sceneId(String((await this.call('GetSceneList')).currentProgramSceneName)) === 'match') await this.call('SetCurrentProgramScene', { sceneName });
+    } });
   }
 
   private lookNow() {
     const { layout, nextLayout, show, casterCameras } = this.store.state.scenes;
-    return JSON.stringify([layout, nextLayout, show.card || show.logos, casterCameras, table(this.store.state).sides > 2]);
+    return { camera: JSON.stringify([layout, nextLayout, show.card || show.logos]), casterCameras, multi: table(this.store.state).sides > 2 };
   }
   /** Card, logos, players and Undo can change the camera place without a Send. */
   private stateChanged() {
     const look = this.lookNow();
-    if (look === this.look) return;
+    const [casters, sides] = [look.casterCameras !== this.look.casterCameras, look.multi !== this.look.multi];
+    if (look.camera === this.look.camera && !casters && !sides) return;
     this.look = look;
     if (!this.connection) return this.offline(this.status.problem ?? PROBLEMS.closed);
-    void this.enqueue(async () => { await this.follow().catch(() => {}); await this.refresh(); }).catch(() => {});
+    void this.enqueue(async () => { await this.follow({ casters, sides }).catch(() => {}); await this.refresh(); }).catch(() => {});
   }
   /** Moves what the app placed itself to the layout on the stream. Adds nothing, and leaves alone what was moved by hand. */
-  private async follow() {
-    const [snap, memory] = [await inspect(this.call), loadMemory(this.opts.dir)];
+  private async follow(changed: { casters?: boolean; sides?: boolean } = {}) {
+    const memory = this.memory();
+    // Nobody pressed Send or used Connect OBS with this version yet, so OBS stays exactly as it is.
+    if (!memory.canvas) return;
+    const snap = await inspect(this.call);
     const p = plan(this.call, snap, goalOf(this.store.state, this.opts.base, memory.sent), memory);
-    this.addSceneSwitch(p, snap);
-    try { await carryOut({ ...p, build: [], moved: [], settle: () => {} }, 'keep'); } finally { saveMemory(this.opts.dir, memory); }
+    if (changed.sides) this.addSceneSwitch(p, snap);
+    try { await carryOut({ ...p, build: [], moved: [], show: changed.casters ? p.show : [], settle: () => {} }, 'keep'); } finally { this.remember(memory); }
   }
 
   /** Shows "busy" to every operator while a job runs, and the new status after it. */
@@ -545,22 +567,22 @@ export class Obs {
     const asked = await this.job(async () => {
       const snap = await inspect(this.call);
       rememberNames(await listCameras(this.call, snap));
-      const memory = loadMemory(this.opts.dir);
+      const memory = this.memory();
       const cameras = memory.chosen;
-      const p = plan(this.call, snap, goalOf(this.store.state, this.opts.base, cameras, true), memory);
+      const goal = goalOf(this.store.state, this.opts.base, cameras, true);
+      const p = plan(this.call, snap, goal, memory);
       if (moved === 'ask' && p.moved.length) return p.moved.map((m) => m.name);
       this.addSceneSwitch(p, snap);
       try {
         await carryOut(p, moved === 'replace' ? 'replace' : 'keep');
         memory.sent = cameras;
       } catch (err) {
-        saveMemory(this.opts.dir, memory);
+        this.remember(memory);
         await this.follow().catch(() => {}); // the overlay keeps its old layout, so the cameras go back too
         throw new ObsError(`${(err as Error).message} The overlay keeps its old layout.`, err instanceof ObsError ? err.why : 'step');
       }
-      this.store.dispatch({ type: 'casterCameras', count: count(cameras) });
-      this.store.dispatch({ type: 'applyLayout' });
-      saveMemory(this.opts.dir, memory);
+      this.remember(memory);
+      this.store.dispatch({ type: 'applyLayout', layout: goal.layout, casterCameras: goal.casterCameras });
       return null;
     });
     return asked ? { moved: asked } : { status: this.status };
@@ -582,10 +604,10 @@ export class Obs {
     if (tableId === undefined || caster1 === undefined || caster2 === undefined) return 'Invalid camera.';
     if (caster1 !== null && caster1 === caster2) return 'Choose two different caster cameras.';
     return this.enqueue(async () => {
-      const memory = loadMemory(this.opts.dir);
+      const memory = this.memory();
       const known = [...this.status.cameras.map((c) => c.id), ...Object.values(this.status.chosen), null];
       if (this.connection && [tableId, caster1, caster2].some((id) => !known.includes(id))) return 'That camera is not connected any more.';
-      saveMemory(this.opts.dir, { ...memory, chosen: { table: tableId, caster1, caster2 } });
+      this.remember({ ...memory, chosen: { table: tableId, caster1, caster2 } });
       if (this.connection) await this.refresh().catch(() => this.rereadSoon(2000));
       else {
         // With OBS open, the caster page waits for Send so that it never disagrees with the cameras.

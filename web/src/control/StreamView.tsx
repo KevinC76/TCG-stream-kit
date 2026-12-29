@@ -169,7 +169,7 @@ function ObsPanel({ m }: { m: Match }) {
         return (
           <label key={key} className="field"><span>{label}</span>
             <select value={id ?? ''} disabled={!obs.connected || sending} onChange={(e) => choose(key, e.target.value)}>
-              <option value="">None</option>
+              {(key !== 'table' || !id) && <option value="">None</option>}
               {id && !obs.cameras.some((c) => c.id === id) && <option value={id}>Chosen camera, not found now</option>}
               {obs.cameras.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>

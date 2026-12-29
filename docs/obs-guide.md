@@ -26,7 +26,7 @@ OBS and the server must run on the same laptop.
 
 After that:
 
-- **Right away:** switching scenes, showing or hiding parts, backgrounds and caster names. When the number of players changes while a match scene is live, OBS switches to the match scene that fits. When you turn the card and logos off, the camera moves by itself.
+- **Right away:** switching scenes, showing or hiding parts, backgrounds and caster names. When the number of players changes while a match scene is live, OBS switches to the match scene that fits. When you turn the card and logos off, the camera moves by itself. The last two only work after the first **Send to OBS**: until then the app changes nothing in OBS.
 - **After Send to OBS:** the layout and the cameras. The page lists what OBS does not have yet.
 - **Moved something in OBS yourself?** Send asks first: keep your position, or use the one from the app.
 - **If a Send fails,** the page says at which step. The overlay keeps its old layout. Fix the cause and click **Send to OBS** again; it continues where it stopped.

@@ -91,7 +91,7 @@ On the operator page, press **Stream** in the top bar. There you:
 - type the names of one or two casters,
 - choose the background: the look of your game, a colour, a gradient or your own picture.
 
-A new layout moves the camera, so press **Send to OBS** after picking one. Everything else shows right away. [Every page, explained](docs/pages.md#stream-view) has the details.
+A new layout or another camera needs **Send to OBS**. Everything else shows right away. [Every page, explained](docs/pages.md#stream-view) has the details.
 
 ### The waiting screen
 
