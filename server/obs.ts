@@ -1,0 +1,596 @@
+/**
+ * Everything the app does in OBS, over OBS's built-in WebSocket server on this computer.
+ * It only touches its own scenes and sources (names that start with "TCG"), never deletes anything,
+ * and never starts or stops the stream. The web page and the "Connect OBS" file both use this code.
+ */
+import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { readJson, writeAtomic } from './files.ts';
+import type { Store } from './store.ts';
+import { table, type MatchState } from '../shared/game.ts';
+import { LAYOUTS, MULTI_SCENE, SCENES, SCENE_IDS, casterCamera, tableCamera, type Layout, type ObsStatus, type Rect, type SceneId } from '../shared/scenes.ts';
+
+export const SOURCES = {
+  background: 'TCG Background', camera: 'TCG Table Camera', overlay: 'TCG Overlay',
+  casterBackground: 'TCG Caster Background', caster1: 'TCG Caster Camera 1', caster2: 'TCG Caster Camera 2', caster: 'TCG Caster Page',
+  waiting: 'TCG Waiting Page',
+  /** Made by versions without background pages. It stays where it is, under the background page. */
+  backdrop: 'TCG Backdrop',
+};
+const PATHS: Record<string, string> = {
+  [SOURCES.background]: '/background/match', [SOURCES.overlay]: '/overlay',
+  [SOURCES.casterBackground]: '/background/caster', [SOURCES.caster]: '/caster', [SOURCES.waiting]: '/waiting',
+};
+const CAMERAS = [SOURCES.camera, SOURCES.caster1, SOURCES.caster2];
+
+type Data = Record<string, any>;
+export type Call = (requestType: string, requestData?: Data) => Promise<Data>;
+export class ObsError extends Error {
+  why: 'closed' | 'password' | 'step';
+  constructor(message: string, why: ObsError['why'] = 'step') { super(message); this.why = why; }
+}
+
+const sha = (s: string) => createHash('sha256').update(s).digest('base64');
+const HELP = `Could not connect to OBS. In OBS:
+  1. Open Tools > WebSocket Server Settings.
+  2. Check "Enable WebSocket server", then click OK.
+  3. Try again.`;
+const REQUEST_MS = 10_000;
+
+/** OBS keeps its own WebSocket password on this computer, so nobody has to type it. */
+function savedLogin() {
+  const base = process.platform === 'win32' ? process.env.APPDATA ?? '' : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support') : join(homedir(), '.config');
+  const c = readJson<Data>(join(base, 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json'), {}, false);
+  return { password: String(c.server_password ?? ''), port: Number(c.server_port) || 4455 };
+}
+
+export type Target = () => { url: string; password: string };
+/** OBS_PORT=0 turns the connection off: null means nothing ever tries to connect. */
+export function obsTarget(env: Record<string, string | undefined> = process.env): Target | null {
+  if (env.OBS_PORT !== undefined && !(Number(env.OBS_PORT) > 0)) return null;
+  return () => {
+    const saved = savedLogin(); // read every time: the password can change while the server runs
+    return { url: `ws://127.0.0.1:${env.OBS_PORT ?? saved.port}`, password: env.OBS_PASSWORD ?? saved.password };
+  };
+}
+
+interface Listeners { events: number; onEvent: (type: string, data: Data) => void; onClose: () => void }
+/** Connects and signs in. Message numbers: 0 hello, 1 identify, 2 identified, 5 event, 6 request, 7 response. */
+export async function connect(url: string, password: string, listeners?: Listeners): Promise<{ call: Call; close: () => void }> {
+  const ws = new WebSocket(url);
+  const waiting = new Map<string, { resolve: (d: Data) => void; reject: (e: Error) => void }>();
+  await new Promise<void>((resolve, reject) => {
+    let ready = false;
+    const timer = setTimeout(() => { ws.close(); reject(new ObsError(HELP, 'closed')); }, 5000);
+    const end = (error?: Error) => { clearTimeout(timer); if (error) reject(error); else resolve(); };
+    ws.onerror = () => end(new ObsError(HELP, 'closed'));
+    ws.onclose = (e) => {
+      const error = e.code === 4009
+        ? new ObsError('OBS refused the password. Set OBS_PASSWORD to the one in Tools > WebSocket Server Settings > Show Connect Info.', 'password')
+        : new ObsError('OBS closed the connection.', 'closed');
+      end(error);
+      for (const w of waiting.values()) w.reject(error);
+      waiting.clear();
+      if (ready) listeners?.onClose();
+    };
+    ws.onmessage = (e) => {
+      let op: number, d: Data;
+      try { ({ op, d } = JSON.parse(String(e.data))); } catch { return ws.close(); } // some other program uses this port
+      if (op === 0) {
+        const auth = d?.authentication;
+        ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, eventSubscriptions: listeners?.events ?? 0, ...(auth && { authentication: sha(sha(password + auth.salt) + auth.challenge) }) } }));
+      }
+      if (op === 2) { ready = true; end(); }
+      if (op === 5) listeners?.onEvent(String(d?.eventType), d?.eventData ?? {});
+      if (op === 7) {
+        const w = waiting.get(d.requestId);
+        waiting.delete(d.requestId);
+        if (d.requestStatus.result) w?.resolve(d.responseData ?? {});
+        else w?.reject(new ObsError(`${d.requestType}: ${d.requestStatus.comment ?? d.requestStatus.code}`));
+      }
+    };
+  });
+  let id = 0;
+  const call: Call = (requestType, requestData = {}) => new Promise((resolve, reject) => {
+    if (ws.readyState !== WebSocket.OPEN) return reject(new ObsError('OBS closed the connection.', 'closed'));
+    const requestId = String(++id);
+    // An open dialog in OBS can hold up its answers.
+    const timer = setTimeout(() => { waiting.delete(requestId); reject(new ObsError(`${requestType}: OBS did not answer. Close any open window in OBS.`)); }, REQUEST_MS);
+    waiting.set(requestId, { resolve: (d) => { clearTimeout(timer); resolve(d); }, reject: (e) => { clearTimeout(timer); reject(e); } });
+    ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
+  });
+  return { call, close: () => ws.close() };
+}
+
+export type Choice = ObsStatus['chosen'];
+/** set = where the app last put it. kept = the operator chose to keep `at` although the app wanted `want`. */
+interface Placed { set: Data; adding?: boolean; kept?: { at: Data; want: Data } }
+export interface Memory { chosen: Choice; sent: Choice; canvas: { width: number; height: number } | null; placed: Record<string, Placed> }
+
+const isObject = (v: unknown): v is Data => !!v && typeof v === 'object' && !Array.isArray(v);
+const memoryFile = (dir: string) => join(dir, 'obs.json');
+/** Read again for every use: "Connect OBS" is another process that writes the same file. */
+export function loadMemory(dir: string): Memory {
+  const m = readJson<Data>(memoryFile(dir), {});
+  const choice = (v: any): Choice => ({ table: cameraId(v?.table) ?? null, caster1: cameraId(v?.caster1) ?? null, caster2: cameraId(v?.caster2) ?? null });
+  return {
+    chosen: choice(m.chosen), sent: choice(m.sent),
+    canvas: m.canvas?.width > 0 && m.canvas?.height > 0 ? m.canvas : null,
+    placed: Object.fromEntries(Object.entries(isObject(m.placed) ? m.placed : {}).filter(([, p]) => isObject(p) && isObject(p.set))),
+  };
+}
+export function saveMemory(dir: string, memory: Memory) {
+  mkdirSync(dir, { recursive: true });
+  writeAtomic(memoryFile(dir), memory);
+}
+/** undefined = not something that can be a camera. */
+const cameraId = (v: unknown) => (v === null ? null : typeof v === 'string' && v && v.length <= 1000 ? v : undefined);
+
+/** What OBS has right now, as far as the app is concerned. */
+interface Snapshot {
+  width: number; height: number;
+  live: string;
+  scenes: Map<string, Data[]>;
+  /** Sources the user put in a group. They are left alone. */
+  grouped: Set<string>;
+  inputs: Map<string, string>;
+  settings: Map<string, Data>;
+  browserKind: string; cameraKind: string;
+  /** The setting that holds the camera, which differs per system. */
+  device: string;
+  needsBrowserSource: boolean;
+}
+
+export async function inspect(call: Call): Promise<Snapshot> {
+  const [video, kindList, sceneList, inputList] = await Promise.all([call('GetVideoSettings'), call('GetInputKindList', { unversioned: false }), call('GetSceneList'), call('GetInputList')]);
+  const kind = (...wanted: RegExp[]) => {
+    const found = wanted.map((w) => (kindList.inputKinds as string[]).find((k) => w.test(k))).find(Boolean);
+    if (!found) throw new ObsError(`This OBS has no source type like ${wanted[0].source}.`);
+    return found;
+  };
+  const cameraKind = kind(/^macos-avcapture$/, /^av_capture_input/, /^dshow_input/, /^v4l2_input/);
+  const inputs = new Map((inputList.inputs as Data[]).map((i) => [i.inputName as string, String(i.inputKind)]));
+  const own = new Set<string>([...SCENE_IDS.map((id) => SCENES[id].obs), MULTI_SCENE]);
+  const names = (sceneList.scenes as Data[]).map((s) => s.sceneName as string).filter((n) => own.has(n));
+  const lists = await Promise.all(names.map(async (sceneName) => (await call('GetSceneItemList', { sceneName })).sceneItems as Data[]));
+  const grouped = new Set<string>();
+  await Promise.all(names.flatMap((name, i) => lists[i].filter((item) => item.isGroup).map(async (g) => {
+    for (const item of (await call('GetGroupSceneItemList', { sceneName: g.sourceName })).sceneItems as Data[]) grouped.add(`${name} > ${item.sourceName}`);
+  })));
+  const settings = new Map(await Promise.all([...Object.keys(PATHS), ...CAMERAS].filter((n) => inputs.has(n))
+    .map(async (inputName) => [inputName, (await call('GetInputSettings', { inputName })).inputSettings as Data] as const)));
+  const mac = /^(macos|av_capture)/.test(cameraKind);
+  return {
+    width: video.baseWidth, height: video.baseHeight, live: String(sceneList.currentProgramSceneName ?? ''),
+    scenes: new Map(names.map((n, i) => [n, lists[i]])), grouped, inputs, settings,
+    browserKind: kind(/^browser_source/), cameraKind,
+    device: cameraKind.startsWith('dshow') ? 'video_device_id' : cameraKind.startsWith('v4l2') ? 'device_id' : 'device',
+    // On macOS, OBS starts its browser engine on whichever thread asks first. Over WebSocket that is the
+    // wrong one: pages stay blank and OBS crashes. So the first Browser source has to be added by hand.
+    needsBrowserSource: mac && ![...inputs.values()].some((k) => k.startsWith('browser_source')),
+  };
+}
+
+/** OBS only lists cameras through a camera source, so this is empty until there is one: the app's, or one of the user's. */
+export async function listCameras(call: Call, snap: Snapshot): Promise<ObsStatus['cameras']> {
+  const inputName = CAMERAS.find((n) => snap.inputs.has(n)) ?? [...snap.inputs].find(([, k]) => k === snap.cameraKind)?.[0];
+  if (!inputName) return [];
+  const { propertyItems } = await call('GetInputPropertiesListPropertyItems', { inputName, propertyName: snap.device });
+  return (propertyItems as Data[]).filter((c) => c.itemValue && c.itemEnabled !== false).map((c) => ({ id: String(c.itemValue), name: String(c.itemName) }));
+}
+
+export interface Goal { layout: Layout; show: { card: boolean; logos: boolean }; casterCameras: 1 | 2; cameras: Choice; base: string }
+/** rect: 'page' fills the canvas, null means the source is not used in this scene. */
+interface Want { source: string; rect: Rect | 'page' | null }
+
+/** Bottom to top. The match scenes share the camera and both pages. */
+function design(goal: Goal): [string, Want[]][] {
+  const match = (sides: number): Want[] => [
+    { source: SOURCES.background, rect: 'page' },
+    { source: SOURCES.camera, rect: tableCamera(goal.layout, sides, goal.show) },
+    { source: SOURCES.overlay, rect: 'page' },
+  ];
+  const { table: tableId, ...casters } = goal.cameras;
+  // Windows cannot open one camera twice, so a caster camera that is also the table camera uses the same source.
+  const slots = [casters.caster1, casters.caster2].slice(0, goal.casterCameras).map((id, i) => (id === null ? null : id === tableId ? SOURCES.camera : CAMERAS[i + 1]));
+  return [
+    [SCENES.match.obs, match(2)],
+    [MULTI_SCENE, match(3)],
+    [SCENES.caster.obs, [
+      { source: SOURCES.casterBackground, rect: 'page' },
+      ...CAMERAS.map((source): Want => { const i = slots.indexOf(source); return { source, rect: i < 0 ? null : casterCamera(i as 0 | 1, goal.casterCameras) }; }),
+      { source: SOURCES.caster, rect: 'page' },
+    ]],
+    [SCENES.waiting.obs, [{ source: SOURCES.waiting, rect: 'page' }]],
+  ];
+}
+
+type Canvas = { width: number; height: number };
+function transform(rect: Rect | 'page', canvas: Canvas): Data {
+  const r = rect === 'page' ? { x: 0, y: 0, width: 1920, height: 1080 } : rect;
+  const [sx, sy] = [canvas.width / 1920, canvas.height / 1080];
+  return {
+    positionX: r.x * sx, positionY: r.y * sy, rotation: 0, alignment: 5, boundsAlignment: 0, boundsWidth: r.width * sx, boundsHeight: r.height * sy,
+    cropLeft: 0, cropRight: 0, cropTop: 0, cropBottom: 0,
+    ...(rect === 'page' ? { boundsType: 'OBS_BOUNDS_SCALE_INNER' } : { boundsType: 'OBS_BOUNDS_SCALE_OUTER', cropToBounds: true }),
+  };
+}
+/** OBS rounds a little, and older versions do not report every field. */
+const near = (now: Data, set: Data) => Object.entries(set).every(([k, v]) => now[k] === undefined || (typeof v === 'number' ? Math.abs(now[k] - v) <= 1 : now[k] === v));
+
+/** Without a record (made by an older version, or the data folder is gone): every place the app could have used. */
+function usualPlaces(scene: string, source: string, snap: Snapshot): Data[] {
+  if (source in PATHS) return [transform('page', snap)];
+  if (scene === SCENES.caster.obs) return [casterCamera(0, 1), casterCamera(0, 2), casterCamera(1, 2)].map((r) => transform(r, snap));
+  const rects = (Object.keys(LAYOUTS) as Layout[]).flatMap((l) => [true, false].map((on) => tableCamera(l, scene === MULTI_SCENE ? 3 : 2, { card: on, logos: on })));
+  // Before the backdrop existed, the camera filled the screen.
+  const first = snap.scenes.get(scene)?.some((i) => i.sourceName === SOURCES.backdrop) ? [] : [transform('page', snap)];
+  return [...rects.map((r) => transform(r, snap)), ...first];
+}
+
+/** what = for an error ("Could not <what>"). line = for the list of unsent changes; '' when another line covers it. */
+interface Step { what: string; line: string; run: () => Promise<unknown> }
+export interface Plan { build: Step[]; move: Step[]; moved: { name: string; keep: () => void; replace: Step }[]; settle: () => void; added: string[] }
+
+/** Compares OBS with the goal. Nothing changes until the steps run. No steps = up to date. */
+export function plan(call: Call, snap: Snapshot, goal: Goal, memory: Memory): Plan {
+  const { placed } = memory;
+  const inputs = new Set(snap.inputs.keys());
+  const result: Plan = { build: [], move: [], moved: [], added: [], settle: () => { memory.canvas = { width: snap.width, height: snap.height }; } };
+  const current = (source: string): string => String(snap.settings.get(source)?.[snap.device] ?? '');
+  const tableId = goal.cameras.table ?? (current(SOURCES.camera) || null);
+  const scenes = design({ ...goal, cameras: { ...goal.cameras, table: tableId } });
+  const page = (source: string): Data => ({
+    url: goal.base + PATHS[source], width: 1920, height: 1080, fps_custom: true, restart_when_active: false,
+    // A background never moves. Pages outside the match only use memory while their scene is shown.
+    fps: source === SOURCES.background || source === SOURCES.casterBackground ? 10 : 30,
+    shutdown: source !== SOURCES.background && source !== SOURCES.overlay,
+  });
+  const camera = (source: string): string => {
+    if (source === SOURCES.camera) return tableId ?? '';
+    const used = scenes.some(([, wants]) => wants.some((w) => w.source === source && w.rect));
+    return used ? goal.cameras[source === SOURCES.caster1 ? 'caster1' : 'caster2'] ?? '' : '';
+  };
+  const cameraSettings = (id: string, name?: string): Data => ({ [snap.device]: id, ...(snap.device === 'device' && name && { device_name: name }) });
+
+  // Cameras first let go of a device that another source needs, because Windows opens a camera only once.
+  const changed = CAMERAS.filter((s) => snap.inputs.has(s) && current(s) !== camera(s));
+  const set = (source: string, id: string) => call('SetInputSettings', { inputName: source, inputSettings: cameraSettings(id, cameraNames.get(id)), overlay: true });
+  for (const source of changed.filter((s) => current(s) && (!camera(s) || CAMERAS.some((o) => o !== s && camera(o) === current(s)))))
+    result.build.push({ what: `free the camera of "${source}"`, line: '', run: () => set(source, '') });
+  for (const source of changed.filter((s) => camera(s)))
+    result.build.push({ what: `choose the camera of "${source}"`, line: cameraLine(source, camera(source)), run: () => set(source, camera(source)) });
+
+  const addresses = new Set<string>();
+  for (const [scene, wants] of scenes) {
+    const items = snap.scenes.get(scene);
+    if (!items) result.build.push({ what: `add the scene "${scene}"`, line: `Scene "${scene}" is not in OBS yet`, run: async () => { await call('CreateScene', { sceneName: scene }); result.added.push(scene); } });
+    for (const { source, rect } of wants) {
+      const key = `${scene} > ${source}`;
+      const isPage = source in PATHS;
+      if (snap.grouped.has(key) || (isPage && snap.needsBrowserSource)) continue;
+      const item = items?.find((i) => i.sourceName === source);
+      const record = placed[key];
+      const wrongAddress = isPage && snap.inputs.has(source) && snap.settings.get(source)?.url !== goal.base + PATHS[source];
+      // The Browser source that a Mac user added by hand still has OBS's own settings.
+      const byHand = wrongAddress && !record && source === SOURCES.overlay && scene === SCENES.match.obs;
+      if (wrongAddress && !addresses.has(source)) {
+        addresses.add(source);
+        const settings = byHand ? page(source) : { url: goal.base + PATHS[source] };
+        result.build.push({ what: `set the address of "${source}"`, line: `Address of "${source}"`, run: () => call('SetInputSettings', { inputName: source, inputSettings: settings, overlay: true }) });
+      }
+      const enable = (sceneItemId: number, sceneItemEnabled: boolean) => call('SetSceneItemEnabled', { sceneName: scene, sceneItemId, sceneItemEnabled });
+      if (!rect) {
+        if (item?.sceneItemEnabled !== false && item) result.move.push({ what: `hide "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(item.sceneItemId, false) });
+        continue;
+      }
+      const target = transform(rect, snap);
+      const move = async (sceneItemId: number) => { await call('SetSceneItemTransform', { sceneName: scene, sceneItemId, sceneItemTransform: target }); placed[key] = { set: target }; };
+      /** Puts a new item in its place and layer before anyone sees it. */
+      const finish = async (sceneItemId: number) => {
+        await call('SetSceneItemTransform', { sceneName: scene, sceneItemId, sceneItemTransform: target });
+        const others = ((await call('GetSceneItemList', { sceneName: scene })).sceneItems as Data[]).filter((i) => i.sceneItemId !== sceneItemId).map((i) => i.sourceName);
+        const above = wants.slice(wants.findIndex((w) => w.source === source) + 1).map((w) => others.indexOf(w.source)).find((i) => i >= 0) ?? others.length;
+        const background = source === SOURCES.background || source === SOURCES.casterBackground;
+        await call('SetSceneItemIndex', { sceneName: scene, sceneItemId, sceneItemIndex: background ? others.indexOf(SOURCES.backdrop) + 1 : above });
+        await enable(sceneItemId, true);
+        placed[key] = { set: target };
+      };
+      if (!item) {
+        result.build.push({
+          what: `add "${source}" to "${scene}"`, line: items ? `"${source}" is not in "${scene}" yet` : '',
+          run: async () => {
+            placed[key] = { set: target, adding: true }; // if this stops halfway, the next Send finishes it
+            const { sceneItemId } = inputs.has(source)
+              ? await call('CreateSceneItem', { sceneName: scene, sourceName: source, sceneItemEnabled: false })
+              : await call('CreateInput', { sceneName: scene, inputName: source, inputKind: isPage ? snap.browserKind : snap.cameraKind, inputSettings: isPage ? page(source) : camera(source) ? cameraSettings(camera(source), cameraNames.get(camera(source))) : {}, sceneItemEnabled: false });
+            inputs.add(source);
+            await finish(sceneItemId);
+            result.added.push(key);
+          },
+        });
+        continue;
+      }
+      const id = item.sceneItemId as number;
+      const now = (item.sceneItemTransform ?? {}) as Data;
+      const place: Step = { what: `move "${source}" in "${scene}"`, line: `Place of "${source}" in "${scene}"`, run: () => move(id) };
+      if (record?.adding || byHand) result.build.push({ ...place, line: `"${source}" in "${scene}"`, run: () => finish(id) });
+      else {
+        if (near(now, target)) { const { settle } = result; result.settle = () => { settle(); placed[key] = { set: target }; }; }
+        else if (record ? near(now, record.set) : usualPlaces(scene, source, snap).some((p) => near(now, p))) result.move.push(place);
+        else if (!(record?.kept && near(now, record.kept.at) && near(target, record.kept.want)))
+          result.moved.push({ name: `"${source}" in "${scene}"`, replace: place, keep: () => { placed[key] = { set: record?.set ?? target, kept: { at: Object.fromEntries(Object.keys(target).map((k) => [k, now[k]])), want: target } }; } });
+        // Only the caster cameras are switched on and off by the app. A page the user hid stays hidden.
+        if (!isPage && scene === SCENES.caster.obs && item.sceneItemEnabled === false) result.move.push({ what: `show "${source}" in "${scene}"`, line: `"${source}" in "${scene}"`, run: () => enable(id, true) });
+      }
+    }
+  }
+  return result;
+}
+
+/** Camera names by id, for messages and for macOS, which stores the name next to the id. */
+const cameraNames = new Map<string, string>();
+export const rememberNames = (cameras: ObsStatus['cameras']) => { for (const c of cameras) cameraNames.set(c.id, c.name); };
+const cameraLine = (source: string, id: string | null) => `${source.replace(/^TCG /, '')}: ${id === null ? 'none' : cameraNames.get(id) ?? 'another camera'}`;
+
+/** Runs a plan. New things first, then every move at once, so the picture changes in one go. */
+export async function carryOut(p: Plan, moved: 'keep' | 'replace') {
+  const run = async (step: Step) => {
+    try { await step.run(); } catch (err) { throw new ObsError(`Could not ${step.what}. ${(err as Error).message}`, err instanceof ObsError ? err.why : 'step'); }
+  };
+  for (const step of p.build) await run(step);
+  const results = await Promise.allSettled([...p.move, ...(moved === 'replace' ? p.moved.map((m) => m.replace) : [])].map(run));
+  const failed = results.find((r) => r.status === 'rejected');
+  if (failed) throw failed.reason;
+  if (moved === 'keep') for (const m of p.moved) m.keep();
+  p.settle();
+}
+
+const count = (c: Choice): 1 | 2 => (c.caster2 === null ? 1 : 2);
+export const goalOf = (s: MatchState, base: string, cameras: Choice, next = false): Goal => ({
+  layout: next ? s.scenes.nextLayout : s.scenes.layout, show: s.scenes.show, casterCameras: next ? count(cameras) : s.scenes.casterCameras, cameras, base,
+});
+const matchScene = (sides: number) => (sides > 2 ? MULTI_SCENE : SCENES.match.obs);
+const sceneId = (name: string): SceneId | null => (name === MULTI_SCENE ? 'match' : SCENE_IDS.find((id) => SCENES[id].obs === name) ?? null);
+
+/** Scenes (4), inputs (8) and scene collections (2). Not item positions: those fire many times a second while dragging. */
+const EVENTS = 2 | 4 | 8;
+const RETRY_MS = 2000;
+const MAX_RETRY_MS = 30_000;
+const PROBLEMS = {
+  closed: 'OBS is closed, or its WebSocket server is off. Open OBS, then check Tools > WebSocket Server Settings > Enable WebSocket server.',
+  password: 'OBS refused the password. In OBS, open Tools > WebSocket Server Settings, click OK, then wait a moment.',
+  off: 'The connection to OBS is turned off on this computer (OBS_PORT=0).',
+};
+
+export type SendResult = { status: ObsStatus } | { moved: string[] };
+
+/** The server's one connection to OBS. */
+export class Obs {
+  status: ObsStatus;
+  private connection: { call: Call; close: () => void } | null = null;
+  private connecting = false;
+  private stopped = false;
+  private delay = RETRY_MS;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private reread: ReturnType<typeof setTimeout> | undefined;
+  /** One job at a time: two operators can press Send together. */
+  private queue: Promise<unknown> = Promise.resolve();
+  private look: string;
+  private store: Store;
+  private opts: { target: Target | null; base: string; dir: string; retryMs?: number };
+  private onStatus: (s: ObsStatus) => void;
+
+  constructor(store: Store, opts: Obs['opts'], onStatus: (s: ObsStatus) => void) {
+    this.store = store; this.opts = opts; this.onStatus = onStatus;
+    this.delay = opts.retryMs ?? RETRY_MS;
+    this.status = { connected: false, problem: opts.target ? PROBLEMS.closed : PROBLEMS.off, scene: null, cameras: [], chosen: loadMemory(opts.dir).chosen, unsent: [], needsBrowserSource: false, busy: false };
+    this.look = this.lookNow();
+    this.offline(this.status.problem!);
+    store.onChange(() => this.stateChanged());
+    void this.open();
+  }
+
+  stop() { this.stopped = true; clearTimeout(this.retry); clearTimeout(this.reread); this.connection?.close(); }
+
+  /** Somebody is looking at the OBS panel: do not make them wait for the next try. */
+  async fresh(): Promise<ObsStatus> {
+    if (this.connection && !this.status.busy) await this.enqueue(() => this.refresh(true)).catch(() => {});
+    else if (!this.connection) { this.delay = this.opts.retryMs ?? RETRY_MS; void this.open(); }
+    return this.status;
+  }
+
+  private async open() {
+    if (!this.opts.target || this.connecting || this.connection || this.stopped) return;
+    clearTimeout(this.retry);
+    this.connecting = true;
+    try {
+      const { url, password } = this.opts.target();
+      const c = await connect(url, password, { events: EVENTS, onEvent: (type, d) => this.event(type, d), onClose: () => { this.connection = null; this.offline(PROBLEMS.closed); this.later(); } });
+      if (this.stopped) return c.close();
+      this.connection = c;
+      this.delay = this.opts.retryMs ?? RETRY_MS;
+      // OBS answers "not ready" while it is still loading its scenes.
+      void this.enqueue(() => this.refresh(true)).catch(() => this.rereadSoon(2000));
+    } catch (err) {
+      this.offline(err instanceof ObsError && err.why === 'password' ? PROBLEMS.password : PROBLEMS.closed);
+      this.later();
+    } finally { this.connecting = false; }
+  }
+  private later() {
+    if (this.stopped) return;
+    clearTimeout(this.retry);
+    this.retry = setTimeout(() => void this.open(), this.delay);
+    this.retry.unref();
+    this.delay = Math.min(MAX_RETRY_MS, this.delay * 2);
+  }
+
+  private event(type: string, d: Data) {
+    if (type === 'CurrentProgramSceneChanged') return this.update({ scene: sceneId(String(d.sceneName)) });
+    if (/^(Scene(Created|Removed|NameChanged)|Input(Created|Removed|NameChanged|SettingsChanged)|CurrentSceneCollectionChanged)$/.test(type)) this.rereadSoon(500);
+  }
+  private rereadSoon(ms: number) {
+    if (this.stopped) return;
+    clearTimeout(this.reread);
+    this.reread = setTimeout(() => { if (this.connection) void this.enqueue(() => this.refresh(true)).catch(() => this.rereadSoon(5000)); }, ms);
+    this.reread.unref();
+  }
+
+  private update(patch: Partial<ObsStatus>) {
+    const next = { ...this.status, ...patch };
+    if (JSON.stringify(next) === JSON.stringify(this.status)) return;
+    this.status = next;
+    if (!this.stopped) this.onStatus(next);
+  }
+
+  private enqueue<T>(job: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(job);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+  private call: Call = (type, data) => (this.connection ? this.connection.call(type, data) : Promise.reject(new ObsError(this.status.problem ?? PROBLEMS.closed, 'closed')));
+
+  /** Lines that follow from the operator's choices alone. */
+  private choices(memory: Memory): string[] {
+    const { scenes } = this.store.state;
+    return [
+      ...(scenes.nextLayout !== scenes.layout ? [`Layout: ${LAYOUTS[scenes.nextLayout].label}`] : []),
+      ...(['caster1', 'caster2'] as const).filter((k) => memory.chosen[k] !== memory.sent[k]).map((k) => cameraLine(SOURCES[k], memory.chosen[k])),
+      ...(count(memory.chosen) !== scenes.casterCameras ? [`Number of caster cameras: ${count(memory.chosen)}`] : []),
+    ];
+  }
+
+  private offline(problem: string) {
+    const memory = loadMemory(this.opts.dir);
+    const { canvas, placed } = memory;
+    const lines = this.choices(memory);
+    if (memory.chosen.table !== memory.sent.table) lines.push(cameraLine(SOURCES.camera, memory.chosen.table));
+    // OBS cannot be asked, so compare with where the app last put the cameras.
+    if (canvas) for (const [scene, wants] of design(goalOf(this.store.state, this.opts.base, memory.sent))) for (const { source, rect } of wants) {
+      const record = placed[`${scene} > ${source}`];
+      if (!record || !rect || rect === 'page') continue;
+      const target = transform(rect, canvas);
+      if (!near(record.kept?.want ?? record.set, target)) lines.push(`Place of "${source}" in "${scene}"`);
+    }
+    this.update({ connected: false, problem, scene: null, chosen: memory.chosen, unsent: [...new Set(lines)], needsBrowserSource: false });
+  }
+
+  /** Reads OBS and tells the operators what changed. */
+  private async refresh(cameras = false) {
+    const snap = await inspect(this.call);
+    if (cameras) { const list = await listCameras(this.call, snap); rememberNames(list); this.update({ cameras: list }); }
+    const memory = loadMemory(this.opts.dir);
+    const { state } = this.store;
+    const next = plan(this.call, snap, goalOf(state, this.opts.base, memory.chosen, true), memory);
+    const now = plan(this.call, snap, goalOf(state, this.opts.base, memory.sent), memory);
+    const wrongMatch = this.wrongMatchScene(snap);
+    this.update({
+      connected: true, problem: null, scene: sceneId(snap.live), needsBrowserSource: snap.needsBrowserSource,
+      chosen: { ...memory.chosen, table: memory.chosen.table ?? (String(snap.settings.get(SOURCES.camera)?.[snap.device] ?? '') || null) },
+      unsent: [...new Set([
+        ...this.choices(memory), ...next.build.map((s) => s.line), ...now.move.map((s) => s.line), ...now.moved.map((m) => `${m.name} was moved by hand`),
+        snap.needsBrowserSource ? 'The pages, after you add the first Browser source by hand' : '', wrongMatch ? `The live scene should be "${wrongMatch}"` : '',
+      ])].filter(Boolean),
+    });
+    return { snap, memory };
+  }
+
+  /** The two match scenes hold the camera in different places, so the live one has to fit the number of players. */
+  private wrongMatchScene(snap: Snapshot): string | null {
+    const right = matchScene(table(this.store.state).sides);
+    return sceneId(snap.live) === 'match' && snap.live !== right && snap.scenes.has(right) ? right : null;
+  }
+  private addSceneSwitch(p: Plan, snap: Snapshot) {
+    const sceneName = this.wrongMatchScene(snap);
+    if (sceneName) p.move.push({ what: `switch to "${sceneName}"`, line: '', run: () => this.call('SetCurrentProgramScene', { sceneName }) });
+  }
+
+  private lookNow() {
+    const { layout, nextLayout, show, casterCameras } = this.store.state.scenes;
+    return JSON.stringify([layout, nextLayout, show.card || show.logos, casterCameras, table(this.store.state).sides > 2]);
+  }
+  /** Card, logos, players and Undo can change the camera place without a Send. */
+  private stateChanged() {
+    const look = this.lookNow();
+    if (look === this.look) return;
+    this.look = look;
+    if (!this.connection) return this.offline(this.status.problem ?? PROBLEMS.closed);
+    void this.enqueue(async () => { await this.follow().catch(() => {}); await this.refresh(); }).catch(() => {});
+  }
+  /** Moves what the app placed itself to the layout on the stream. Adds nothing, and leaves alone what was moved by hand. */
+  private async follow() {
+    const [snap, memory] = [await inspect(this.call), loadMemory(this.opts.dir)];
+    const p = plan(this.call, snap, goalOf(this.store.state, this.opts.base, memory.sent), memory);
+    this.addSceneSwitch(p, snap);
+    try { await carryOut({ ...p, build: [], moved: [], settle: () => {} }, 'keep'); } finally { saveMemory(this.opts.dir, memory); }
+  }
+
+  /** Shows "busy" to every operator while a job runs, and the new status after it. */
+  private job<T>(work: () => Promise<T>): Promise<T> {
+    return this.enqueue(async () => {
+      if (!this.connection) throw new ObsError(this.status.problem ?? PROBLEMS.closed, 'closed');
+      this.update({ busy: true });
+      try { return await work(); } finally {
+        if (this.connection) await this.refresh(true).catch(() => this.rereadSoon(2000));
+        this.update({ busy: false });
+      }
+    });
+  }
+
+  async send(moved: 'ask' | 'keep' | 'replace'): Promise<SendResult> {
+    const asked = await this.job(async () => {
+      const snap = await inspect(this.call);
+      rememberNames(await listCameras(this.call, snap));
+      const memory = loadMemory(this.opts.dir);
+      const cameras = memory.chosen;
+      const p = plan(this.call, snap, goalOf(this.store.state, this.opts.base, cameras, true), memory);
+      if (moved === 'ask' && p.moved.length) return p.moved.map((m) => m.name);
+      this.addSceneSwitch(p, snap);
+      try {
+        await carryOut(p, moved === 'replace' ? 'replace' : 'keep');
+        memory.sent = cameras;
+      } catch (err) {
+        saveMemory(this.opts.dir, memory);
+        await this.follow().catch(() => {}); // the overlay keeps its old layout, so the cameras go back too
+        throw new ObsError(`${(err as Error).message} The overlay keeps its old layout.`, err instanceof ObsError ? err.why : 'step');
+      }
+      this.store.dispatch({ type: 'casterCameras', count: count(cameras) });
+      this.store.dispatch({ type: 'applyLayout' });
+      saveMemory(this.opts.dir, memory);
+      return null;
+    });
+    return asked ? { moved: asked } : { status: this.status };
+  }
+
+  async showScene(id: SceneId): Promise<ObsStatus> {
+    await this.job(async () => {
+      const sceneName = id === 'match' ? matchScene(table(this.store.state).sides) : SCENES[id].obs;
+      const { scenes } = await this.call('GetSceneList');
+      if (!(scenes as Data[]).some((s) => s.sceneName === sceneName)) throw new ObsError(`"${sceneName}" is not in OBS yet. Press Send to OBS first.`);
+      await this.call('SetCurrentProgramScene', { sceneName });
+    });
+    return this.status;
+  }
+
+  /** Returns an error for the operator, or null. OBS gets the cameras with the next Send. */
+  async choose(body: any): Promise<string | null> {
+    const [tableId, caster1, caster2] = [cameraId(body?.table), cameraId(body?.caster1), cameraId(body?.caster2)];
+    if (tableId === undefined || caster1 === undefined || caster2 === undefined) return 'Invalid camera.';
+    if (caster1 !== null && caster1 === caster2) return 'Choose two different caster cameras.';
+    return this.enqueue(async () => {
+      const memory = loadMemory(this.opts.dir);
+      const known = [...this.status.cameras.map((c) => c.id), ...Object.values(this.status.chosen), null];
+      if (this.connection && [tableId, caster1, caster2].some((id) => !known.includes(id))) return 'That camera is not connected any more.';
+      saveMemory(this.opts.dir, { ...memory, chosen: { table: tableId, caster1, caster2 } });
+      if (this.connection) await this.refresh().catch(() => this.rereadSoon(2000));
+      else {
+        // With OBS open, the caster page waits for Send so that it never disagrees with the cameras.
+        this.store.dispatch({ type: 'casterCameras', count: count({ table: tableId, caster1, caster2 }) });
+        this.offline(this.status.problem ?? PROBLEMS.closed);
+      }
+      return null;
+    });
+  }
+}

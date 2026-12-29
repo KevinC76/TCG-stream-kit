@@ -3,173 +3,44 @@
  *   npm run obs                          create the scenes, list the cameras
  *   npm run obs -- --camera "Logitech"   also choose the table camera
  *   npm run obs -- --ask                 ask which camera to use ("Connect OBS" does this)
- * Safe to run again: it only adds what is missing, never deletes anything, and never starts a stream.
+ * Safe to run again: it only adds or updates the app's own scenes, never deletes anything, and never starts a stream.
  */
-import { createHash } from 'node:crypto';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
 import { readJson } from '../server/files.ts';
+import { ObsError, SOURCES, carryOut, connect, goalOf, inspect, listCameras, loadMemory, obsTarget, plan, rememberNames, saveMemory, type Call } from '../server/obs.ts';
+import { initialState, restore } from '../shared/game.ts';
+import { SCENES } from '../shared/scenes.ts';
 
-export const SCENES = { match: 'TCG Match', multi: 'TCG Match (3-4 players)', waiting: 'TCG Waiting Screen' };
-export const SOURCES = { overlay: 'TCG Overlay', camera: 'TCG Table Camera', backdrop: 'TCG Backdrop', waiting: 'TCG Waiting Page' };
-
-type Data = Record<string, any>;
-type Call = (requestType: string, requestData?: Data) => Promise<Data>;
-export class ObsError extends Error {}
-
-const sha = (s: string) => createHash('sha256').update(s).digest('base64');
-const HELP = `Could not connect to OBS. In OBS:
-  1. Open Tools > WebSocket Server Settings.
-  2. Check "Enable WebSocket server", then click OK.
-  3. Try again.`;
-
-/** Connects and signs in. Message numbers: 0 hello, 1 identify, 2 identified, 6 request, 7 response. */
-export async function connect(url: string, password: string): Promise<{ call: Call; close: () => void }> {
-  const ws = new WebSocket(url);
-  const waiting = new Map<string, { resolve: (d: Data) => void; reject: (e: Error) => void }>();
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => { ws.close(); reject(new ObsError(HELP)); }, 5000);
-    const end = (error?: Error) => { clearTimeout(timer); if (error) reject(error); else resolve(); };
-    ws.onerror = () => end(new ObsError(HELP));
-    ws.onclose = (e) => {
-      const error = new ObsError(e.code === 4009 ? 'OBS refused the password. Set OBS_PASSWORD to the one in Tools > WebSocket Server Settings > Show Connect Info.' : 'OBS closed the connection.');
-      end(error);
-      for (const w of waiting.values()) w.reject(error);
-      waiting.clear();
-    };
-    ws.onmessage = (e) => {
-      const { op, d } = JSON.parse(String(e.data)) as { op: number; d: Data };
-      if (op === 0) {
-        const auth = d.authentication;
-        ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, eventSubscriptions: 0, ...(auth && { authentication: sha(sha(password + auth.salt) + auth.challenge) }) } }));
-      }
-      if (op === 2) end();
-      if (op === 7) {
-        const w = waiting.get(d.requestId);
-        waiting.delete(d.requestId);
-        if (d.requestStatus.result) w?.resolve(d.responseData ?? {});
-        else w?.reject(new ObsError(`${d.requestType}: ${d.requestStatus.comment ?? d.requestStatus.code}`));
-      }
-    };
-  });
-  let id = 0;
-  const call: Call = (requestType, requestData = {}) => new Promise((resolve, reject) => {
-    const requestId = String(++id);
-    waiting.set(requestId, { resolve, reject });
-    ws.send(JSON.stringify({ op: 6, d: { requestType, requestId, requestData } }));
-  });
-  return { call, close: () => ws.close() };
-}
-
-export async function setup(call: Call, options: { overlayUrl: string; camera?: string }) {
-  const { baseWidth: width, baseHeight: height } = await call('GetVideoSettings');
-  const kinds = (await call('GetInputKindList', { unversioned: false })).inputKinds as string[];
-  const kind = (...wanted: RegExp[]) => {
-    const found = wanted.map((w) => kinds.find((k) => w.test(k))).find(Boolean);
-    if (!found) throw new ObsError(`This OBS has no source type like ${wanted[0].source}.`);
-    return found;
+/** Uses the layout that is on the stream now, and keeps everything that was moved by hand. */
+export async function setup(call: Call, options: { base: string; dir: string; camera?: string }) {
+  const { base, dir } = options;
+  let state = initialState();
+  try { state = restore(readJson(join(dir, 'state.json'), {}, false)); } catch { /* the server has not saved anything yet */ }
+  const update = async () => {
+    const [snap, memory] = [await inspect(call), loadMemory(dir)];
+    const p = plan(call, snap, goalOf(state, base, memory.chosen), memory);
+    try { await carryOut(p, 'keep'); memory.sent = memory.chosen; } finally { saveMemory(dir, memory); }
+    return p.added;
   };
-  const scenes = new Set((await call('GetSceneList')).scenes.map((s: Data) => s.sceneName));
-  const existing = (await call('GetInputList')).inputs as Data[];
-  const inputs = new Set(existing.map((i) => i.inputName));
-  const added: string[] = [];
-  const full = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_INNER', boundsAlignment: 0, boundsWidth: width, boundsHeight: height };
-  // As wide as the player bars. The bars and battlefields sit in the dark space below, so nothing hides the table.
-  const table = { positionX: 0, positionY: 0, alignment: 5, boundsType: 'OBS_BOUNDS_SCALE_OUTER', boundsAlignment: 0, boundsWidth: width * 0.75, boundsHeight: height * 0.75, cropToBounds: true };
-  // With 3-4 players there are bars above and below. This is the space between them, battlefields included.
-  const between = { ...table, positionY: height * (237 / 1080), boundsHeight: height * (594 / 1080) };
-  // OBS colours are ABGR: this is #14171c, the overlay's own dark tone.
-  const dark = { color: 0xff1c1714, width, height };
-
-  const scene = async (sceneName: string) => {
-    if (scenes.has(sceneName)) return;
-    await call('CreateScene', { sceneName });
-    added.push(sceneName);
-  };
-  /** Position is only set when an item is added, so anything moved by hand stays where it is. */
-  const place = async (sceneName: string, inputName: string, inputKind: string, inputSettings: Data, sceneItemTransform: Data) => {
-    const items = (await call('GetSceneItemList', { sceneName })).sceneItems as Data[];
-    if (items.some((i) => i.sourceName === inputName)) return null;
-    const { sceneItemId } = inputs.has(inputName)
-      ? await call('CreateSceneItem', { sceneName, sourceName: inputName })
-      : await call('CreateInput', { sceneName, inputName, inputKind, inputSettings });
-    inputs.add(inputName);
-    await call('SetSceneItemTransform', { sceneName, sceneItemId, sceneItemTransform });
-    added.push(`${sceneName} > ${inputName}`);
-    return sceneItemId as number;
-  };
-
-  const browser = { url: options.overlayUrl, width: 1920, height: 1080, fps_custom: true, fps: 30, shutdown: false, restart_when_active: false };
-  const camera = kind(/^macos-avcapture$/, /^av_capture_input/, /^dshow_input/, /^v4l2_input/);
-
-  await scene(SCENES.match);
-  // Later items sit on top, so the overlay goes last.
-  const backdrop = await place(SCENES.match, SOURCES.backdrop, kind(/^color_source/), dark, full);
-  await place(SCENES.match, SOURCES.camera, camera, {}, table);
-  if (backdrop !== null) {
-    // Scenes made before the backdrop existed had a full-screen camera: put the backdrop behind it and resize.
-    await call('SetSceneItemIndex', { sceneName: SCENES.match, sceneItemId: backdrop, sceneItemIndex: 0 });
-    const { sceneItemId } = await call('GetSceneItemId', { sceneName: SCENES.match, sourceName: SOURCES.camera });
-    await call('SetSceneItemTransform', { sceneName: SCENES.match, sceneItemId, sceneItemTransform: table });
-  }
-  // On macOS, OBS starts its browser engine on whichever thread asks first. Over WebSocket that is the
-  // wrong one: pages stay blank and OBS crashes. So the first Browser source has to be added by hand.
-  const byHand = camera.startsWith('macos') || camera.startsWith('av_capture') ? !existing.some((i) => String(i.inputKind).startsWith('browser_source')) : false;
-  if (!byHand) {
-    await place(SCENES.match, SOURCES.overlay, kind(/^browser_source/), browser, full);
-    const { url } = (await call('GetInputSettings', { inputName: SOURCES.overlay })).inputSettings;
-    if (url !== options.overlayUrl) {
-      // Added by hand, or the address changed: fill in everything, then fit it to the canvas on top.
-      await call('SetInputSettings', { inputName: SOURCES.overlay, inputSettings: browser, overlay: true });
-      const items = (await call('GetSceneItemList', { sceneName: SCENES.match })).sceneItems as Data[];
-      const { sceneItemId } = items.find((i) => i.sourceName === SOURCES.overlay)!;
-      await call('SetSceneItemTransform', { sceneName: SCENES.match, sceneItemId, sceneItemTransform: full });
-      await call('SetSceneItemIndex', { sceneName: SCENES.match, sceneItemId, sceneItemIndex: items.length - 1 });
-    }
-  }
-  await scene(SCENES.multi);
-  await place(SCENES.multi, SOURCES.backdrop, kind(/^color_source/), dark, full);
-  await place(SCENES.multi, SOURCES.camera, camera, {}, between);
-  if (!byHand) await place(SCENES.multi, SOURCES.overlay, kind(/^browser_source/), browser, full);
-  await scene(SCENES.waiting);
-  await place(SCENES.waiting, SOURCES.backdrop, kind(/^color_source/), dark, full);
-  if (!byHand) {
-    // It plays video, so it only runs while the scene is shown.
-    const waiting = { ...browser, url: options.overlayUrl.replace(/overlay$/, 'waiting'), shutdown: true };
-    await place(SCENES.waiting, SOURCES.waiting, kind(/^browser_source/), waiting, full);
-    const { url } = (await call('GetInputSettings', { inputName: SOURCES.waiting })).inputSettings;
-    if (url !== waiting.url) await call('SetInputSettings', { inputName: SOURCES.waiting, inputSettings: { url: waiting.url }, overlay: true });
-  }
-
-  const property = camera.startsWith('dshow') ? 'video_device_id' : camera.startsWith('v4l2') ? 'device_id' : 'device';
-  const cameras = ((await call('GetInputPropertiesListPropertyItems', { inputName: SOURCES.camera, propertyName: property })).propertyItems as Data[])
-    .filter((c) => c.itemValue && c.itemEnabled !== false).map((c) => ({ name: String(c.itemName), value: c.itemValue }));
-  let chosen: string | null = null;
+  const added = await update();
+  let snap = await inspect(call);
+  const cameras = await listCameras(call, snap);
+  rememberNames(cameras);
   if (options.camera) {
     const wanted = options.camera.toLowerCase();
     const exact = cameras.filter((c) => c.name.toLowerCase() === wanted);
     const match = exact.length ? exact : cameras.filter((c) => c.name.toLowerCase().includes(wanted));
     if (match.length !== 1) throw new ObsError(`${match.length ? 'Several cameras match' : 'No camera matches'} "${options.camera}". Cameras: ${cameras.map((c) => c.name).join(', ') || 'none'}`);
-    await call('SetInputSettings', { inputName: SOURCES.camera, inputSettings: { [property]: match[0].value, ...(property === 'device' && { device_name: match[0].name }) }, overlay: true });
-    chosen = match[0].name;
-  } else {
-    const current = (await call('GetInputSettings', { inputName: SOURCES.camera })).inputSettings[property];
-    chosen = cameras.find((c) => c.value === current)?.name ?? null;
+    const memory = loadMemory(dir);
+    saveMemory(dir, { ...memory, chosen: { ...memory.chosen, table: match[0].id } });
+    await update();
+    snap = await inspect(call);
   }
-  return { added, cameras: cameras.map((c) => c.name), chosen, byHand, width, height };
+  const current = snap.settings.get(SOURCES.camera)?.[snap.device];
+  return { added, cameras: cameras.map((c) => c.name), chosen: cameras.find((c) => c.id === current)?.name ?? null, byHand: snap.needsBrowserSource, width: snap.width, height: snap.height };
 }
-
-/** OBS keeps its own WebSocket password on this computer, so nobody has to type it. */
-function savedPassword() {
-  const base = process.platform === 'win32' ? process.env.APPDATA ?? '' : process.platform === 'darwin' ? join(homedir(), 'Library', 'Application Support') : join(homedir(), '.config');
-  return readObsConfig(join(base, 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json'));
-}
-const readObsConfig = (file: string) => {
-  const c = readJson<Data>(file, {}, false);
-  return { password: String(c.server_password ?? ''), port: Number(c.server_port) || 4455 };
-};
 
 async function main() {
   const at = process.argv.indexOf('--camera');
@@ -180,21 +51,22 @@ async function main() {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     try { return (await rl.question(text)).trim(); } finally { rl.close(); }
   };
-  const saved = savedPassword();
+  const target = obsTarget();
+  if (!target) throw new ObsError('The connection to OBS is turned off (OBS_PORT=0).');
+  const dir = process.env.OVERLAY_DATA ?? join(import.meta.dirname, '..', 'data');
   const base = `http://localhost:${process.env.PORT ?? 3000}`;
-  const { call, close } = await connect(`ws://127.0.0.1:${process.env.OBS_PORT ?? saved.port}`, process.env.OBS_PASSWORD ?? saved.password);
+  const { call, close } = await connect(target().url, target().password);
   try {
-    const overlayUrl = `${base}/overlay`;
-    let r = await setup(call, { overlayUrl, camera });
+    let r = await setup(call, { base, dir, camera });
     console.log(r.added.length ? `Added to OBS:\n${r.added.map((a) => `  ${a}`).join('\n')}` : 'OBS already has every scene and source.');
     console.log(`Canvas: ${r.width}x${r.height}`);
     if (r.byHand) console.log(`One step to do by hand on macOS:
-  1. In OBS, select the scene "${SCENES.match}".
+  1. In OBS, select the scene "${SCENES.match.obs}".
   2. Under Sources, click + > Browser, name it exactly "${SOURCES.overlay}", then click OK twice.
   3. ${ask ? 'Come back to this window.' : 'Run this command again. It fills in the rest.'}`);
     while (ask && r.byHand) {
       await question('\nPress Enter when you have done this. ');
-      r = await setup(call, { overlayUrl, camera });
+      r = await setup(call, { base, dir, camera });
       if (r.byHand) console.log('The Browser source is not there yet. Check the steps above.');
     }
     if (ask && !camera && r.cameras.length) {
@@ -203,7 +75,7 @@ async function main() {
         const answer = await question(`Type the number, then press Enter${r.chosen ? ' (only Enter keeps the current one)' : ''}: `);
         if (!answer && r.chosen) break;
         const name = r.cameras[Number(answer) - 1];
-        if (name) { r = await setup(call, { overlayUrl, camera: name }); break; }
+        if (name) { r = await setup(call, { base, dir, camera: name }); break; }
         console.log(`Type a number from 1 to ${r.cameras.length}.`);
       }
     }
