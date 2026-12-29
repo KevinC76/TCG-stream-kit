@@ -17,6 +17,8 @@ import { Cards, MAX_VIDEO_MB, isVideoName, type CardKind } from './cards.ts';
 const HEARTBEAT_MS = 4000;
 const MAX_FAILS = 8;
 const LOCK_MS = 60_000;
+/** Deck names in one request. A chart holds fewer, but a file can have more before the operator merges them. */
+const MAX_NAMES = 200;
 
 export function lanAddresses(): string[] {
   return Object.values(networkInterfaces()).flat().flatMap((i) => (i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.') ? [i.address] : []));
@@ -190,6 +192,13 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     await cards.removeMotion(game, id);
     broadcast();
     return { ok: true };
+  });
+
+  app.post<{ Body: { game?: unknown; names?: unknown } | null }>('/api/decks', { preHandler: motionPin, bodyLimit: 128 * 1024 }, async (req, reply) => {
+    const { game, names } = req.body ?? {};
+    if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
+    if (!Array.isArray(names) || !names.length || names.length > MAX_NAMES || !names.every((n) => typeof n === 'string' && n.length <= 300)) return reply.code(400).send({ error: `Send 1 to ${MAX_NAMES} deck names.` });
+    return cards.decks(game, names);
   });
 
   /** OBS problems are for the operator to read; anything else is a fault in the app. */

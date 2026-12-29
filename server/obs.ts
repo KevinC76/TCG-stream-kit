@@ -15,13 +15,14 @@ import { LAYOUTS, MULTI_SCENE, SCENES, SCENE_IDS, casterCamera, tableCamera, typ
 export const SOURCES = {
   background: 'TCG Background', camera: 'TCG Table Camera', overlay: 'TCG Overlay',
   casterBackground: 'TCG Caster Background', caster1: 'TCG Caster Camera 1', caster2: 'TCG Caster Camera 2', caster: 'TCG Caster Page',
-  waiting: 'TCG Waiting Page',
+  waiting: 'TCG Waiting Page', metagame: 'TCG Metagame Page', bracket: 'TCG Top Cut Page',
   /** Made by versions without background pages. It stays where it is, under the background page. */
   backdrop: 'TCG Backdrop',
 };
 const PATHS: Record<string, string> = {
   [SOURCES.background]: '/background/match', [SOURCES.overlay]: '/overlay',
   [SOURCES.casterBackground]: '/background/caster', [SOURCES.caster]: '/caster', [SOURCES.waiting]: '/waiting',
+  [SOURCES.metagame]: '/metagame', [SOURCES.bracket]: '/bracket',
 };
 const CAMERAS = [SOURCES.camera, SOURCES.caster1, SOURCES.caster2];
 
@@ -203,7 +204,7 @@ function design(goal: Goal): [string, Want[]][] {
       ...CAMERAS.map((source): Want => { const i = slots.indexOf(source); return { source, rect: i < 0 ? null : casterCamera(i as 0 | 1, goal.casterCameras) }; }),
       { source: SOURCES.caster, rect: 'page' },
     ]],
-    [SCENES.waiting.obs, [{ source: SOURCES.waiting, rect: 'page' }]],
+    ...(['waiting', 'metagame', 'bracket'] as const).map((id): [string, Want[]] => [SCENES[id].obs, [{ source: SOURCES[id], rect: 'page' }]]),
   ];
 }
 

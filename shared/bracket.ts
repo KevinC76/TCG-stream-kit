@@ -74,6 +74,8 @@ const cleanEntrants = (list: unknown): Entrant[] | null => {
   return clean.every((e) => e.name) ? clean : null;
 };
 
+const matchAt = (b: Bracket, round: unknown, match: unknown) => (Number.isInteger(round) && Number.isInteger(match) ? bracketRounds(b)[round as number]?.[match as number] : undefined);
+
 /** 'bracketTable' only marks the match here; the scoreboard itself changes in game.ts. */
 export function reduceBracket(b: Bracket | null, a: BracketAction): Bracket | null {
   if (a.type === 'bracketStart') {
@@ -91,7 +93,7 @@ export function reduceBracket(b: Bracket | null, a: BracketAction): Bracket | nu
       return { ...b, entrants: b.entrants.map((e, i) => (i === a.seed - 1 ? { ...e, [a.field]: value } : e)) };
     }
     case 'bracketWin': {
-      const m = bracketRounds(b)[a.round]?.[a.match];
+      const m = matchAt(b, a.round, a.match);
       if (!m || m.bye || ![0, 1, null].includes(a.side) || m.seeds.includes(null)) return b;
       if (b.winners[a.round][a.match] === a.side) return b;
       // Whoever moved on changed, so the later matches on this path are open again.
@@ -99,7 +101,7 @@ export function reduceBracket(b: Bracket | null, a: BracketAction): Bracket | nu
       return { ...b, winners };
     }
     case 'bracketTable': {
-      const m = bracketRounds(b)[a.round]?.[a.match];
+      const m = matchAt(b, a.round, a.match);
       return m && !m.seeds.includes(null) ? { ...b, onTable: { round: a.round, match: a.match } } : b;
     }
     default: return b;

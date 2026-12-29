@@ -5,6 +5,7 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import type { CardRef, GameId, Motion as MotionRef } from '../shared/game.ts';
+import { DECK_IS_CARD } from '../shared/metagame.ts';
 import { moveFile, readJson } from './files.ts';
 
 export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
@@ -91,6 +92,25 @@ export class Cards {
     const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && words.every((w) => fold(detail ? `${c.name} ${c.detail}` : c.name).includes(w)));
     hits.sort((a, b) => Number(fold(b.name).startsWith(q)) - Number(fold(a.name).startsWith(q)) || a.name.localeCompare(b.name));
     return [...custom, ...hits.slice(0, kind && kind !== 'card' ? 200 : 60).map((c) => this.toRef(game, c))];
+  }
+
+  /**
+   * The hero, legend or Leader that each deck name stands for, or null. Several cards can share a name
+   * (One Piece has many Leaders called Luffy), and a wrong picture is worse than none, so only a single match counts.
+   */
+  decks(game: GameId, names: string[]): Record<string, { name: string; image: string } | null> {
+    const own = this.uploads.filter((u) => u.game === game && u.id.startsWith('upload-') && u.kind === 'character').map((u): CatalogCard => ({ id: u.id, name: u.name, kind: u.kind, detail: '', source: null }));
+    const all = DECK_IS_CARD.includes(game) ? [...own, ...(this.catalogs.get(game) ?? []).filter((c) => c.kind === 'character')] : [];
+    const plain = (s: string) => fold(s).replace(/[^\p{L}\p{N}]/gu, '');
+    const index = (of: (c: CatalogCard) => string) => { const m = new Map<string, CatalogCard[]>(); for (const c of all) m.set(of(c), [...(m.get(of(c)) ?? []), c]); return m; };
+    const [exact, loose, short, numbers] = [index((c) => c.name), index((c) => plain(c.name)), index((c) => plain(c.name.split(/, | - /)[0])), index((c) => c.id.toUpperCase())];
+    return Object.fromEntries(names.map((name) => {
+      // "OP05-060 Luffy" says exactly which Leader it is.
+      const number = /\b[A-Z]{1,4}\d{0,3}-\d{3}\b/i.exec(name)?.[0].toUpperCase();
+      const found = (number && numbers.get(number)) || exact.get(name.trim()) || (plain(name) && (loose.get(plain(name)) ?? short.get(plain(name)))) || [];
+      const image = found.length === 1 ? this.toRef(game, found[0]).image : null;
+      return [name, image ? { name: found[0].name, image } : null];
+    }));
   }
 
   /** Scryfall limits searches to 2 requests per second, so requests are queued. */

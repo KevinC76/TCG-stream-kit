@@ -384,3 +384,33 @@ test('a hero video lives in the store folder: PIN, file type, reuse, restart, un
   assert.equal(new Cards(dir).motion('fab', 'viserai/1'), null);
   op.close();
 });
+
+test('deck names find their card: exact, without punctuation, and without the title when only one fits', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  mkdirSync(join(dir, 'cards'));
+  const cards = (game: string, list: [id: string, name: string, kind?: string][]) => writeFileSync(join(dir, 'cards', `${game}.json`), JSON.stringify(list.map(([id, name, kind = 'character']) => ({ id, name, kind, detail: '', source: 'https://images.example/x.png' }))));
+  cards('fab', [['b1', 'Bravo, Showstopper'], ['k1', 'Kano'], ['k2', 'Kano, Dracai of Aether'], ['y1', 'Kayo, Armed and Dangerous'], ['y2', 'Kayo, Strong-arm'], ['s1', 'Snatch', 'card']]);
+  cards('riftbound', [['j1', 'Jinx - Loose Cannon'], ['s', "Kai'Sa - Daughter of the Void"]]);
+  cards('one-piece', [['OP05-060', 'Monkey.D.Luffy'], ['OP09-061', 'Monkey.D.Luffy'], ['OP05-098', 'Enel']]);
+  const { host } = await start(t, dir);
+  const post = async (body: unknown, pin: string | null = PIN) => {
+    const res = await fetch(`http://${host}/api/decks`, { method: 'POST', headers: { 'content-type': 'application/json', ...(pin && { 'x-pin': pin }) }, body: JSON.stringify(body) });
+    return { code: res.status, body: await res.json() as any };
+  };
+  const names = async (game: string, list: string[]) => { const { code, body } = await post({ game, names: list }); assert.equal(code, 200); return list.map((n) => body[n]?.name ?? null); };
+  assert.deepEqual((await post({ game: 'fab', names: ['Bravo'] })).body, { Bravo: { name: 'Bravo, Showstopper', image: '/img/card/fab/b1' } });
+  assert.deepEqual(await names('fab', ['Kano', 'KANO dracai of aether', 'Kayo', 'Snatch', '', '!!', 'Nobody']), ['Kano', 'Kano, Dracai of Aether', null, null, null, null, null]);
+  assert.deepEqual(await names('riftbound', ['Jinx, Loose Cannon', 'jinx', 'Kaisa', 'Kai\u2019Sa - Daughter of the Void']), ['Jinx - Loose Cannon', 'Jinx - Loose Cannon', "Kai'Sa - Daughter of the Void", "Kai'Sa - Daughter of the Void"]);
+  // Two Leaders share this name, so only the number decides.
+  assert.deepEqual(await names('one-piece', ['Monkey.D.Luffy', 'Luffy (OP05-060)', 'op09-061', 'enel']), [null, 'Monkey.D.Luffy', 'Monkey.D.Luffy', 'Enel']);
+  assert.equal((await post({ game: 'one-piece', names: ['OP09-061'] })).body['OP09-061'].image, '/img/card/one-piece/OP09-061');
+  // A game whose decks are not cards, and names that are keys of every object.
+  assert.deepEqual((await post({ game: 'mtg', names: ['Bravo'] })).body, { Bravo: null });
+  assert.deepEqual(Object.keys((await post({ game: 'fab', names: ['__proto__', 'constructor'] })).body), ['__proto__', 'constructor']);
+
+  for (const body of [null, {}, { game: 'constructor', names: ['a'] }]) assert.equal((await post(body)).code, 404);
+  for (const list of ['Bravo', [], [5], [null], Array(201).fill('a'), ['x'.repeat(301)]]) assert.equal((await post({ game: 'fab', names: list })).code, 400);
+  assert.equal((await post({ game: 'fab', names: ['x'.repeat(200_000)] })).code, 413);
+  assert.equal((await post({ game: 'fab', names: ['Bravo'] }, null)).code, 401);
+  assert.equal((await post({ game: 'fab', names: ['Bravo'] }, '000000')).code, 401);
+});
