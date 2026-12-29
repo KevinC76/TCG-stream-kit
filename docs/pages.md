@@ -112,6 +112,8 @@ The addresses to type on the players' phones and in OBS.
 
 ### Stream view
 
+![The Stream view: scenes, match layout, what shows on stream, and OBS](images/operator-stream.jpg)
+
 Press **Stream** in the top bar.
 
 **Scenes.** Press **Match**, **Caster**, **Waiting**, **Metagame** or **Top cut** to put that scene on stream. **Match** also takes the waiting screen away if it still covers the match. The buttons work once OBS is connected and has the scenes. **Metagame** and **Top cut** also need a list first.
@@ -154,6 +156,8 @@ Without a connection to OBS you can still pick a layout and press **Use it witho
 
 ### Metagame view
 
+![The metagame on stream: one bar for each Leader with its share of the players](images/metagame.jpg)
+
 Shows viewers how many players brought each deck. You need a list from your tournament software or a spreadsheet, as Excel (.xlsx) or CSV. It can have one row per player, or one row per deck with a count. The page links to examples for every game.
 
 1. **Choose file.** Choose the file, or copy the cells in your spreadsheet, paste them and press **Use the pasted list**.
@@ -167,6 +171,8 @@ Shows viewers how many players brought each deck. You need a list from your tour
 - **New list** starts again. **Clear** removes the chart.
 
 ### Top cut view
+
+![The bracket of a top 8 on stream, with one finalist known](images/top-cut.jpg)
 
 A knockout bracket for 2 to 32 players.
 

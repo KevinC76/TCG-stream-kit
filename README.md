@@ -101,7 +101,9 @@ For tournaments, the operator page has two more views:
 - **Metagame:** choose an Excel or CSV file, or paste a list, and viewers see how many players brought each deck. The names of the players stay in your browser.
 - **Top cut:** type, paste or load 2 to 32 players and press the winner of each match. **Play on the table** fills in the names and the round on the scoreboard.
 
-[Every page, explained](docs/pages.md#metagame-view) shows each step.
+![A bracket of eight players on stream](docs/images/top-cut.jpg)
+
+[Every page, explained](docs/pages.md#metagame-view) shows each step, and [Files for a tournament](docs/tournament-files.md) has examples to fill in.
 
 ### The waiting screen
 
