@@ -23,6 +23,11 @@ const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-publi
 /** YGOPRODeck forbids hotlinking and blocks heavy use (20 requests per second): browsers never go there, and downloads start 100 ms apart. */
 const OWN_COPY = 'images.ygoprodeck.com';
 const OWN_COPY_GAP = 100;
+/** Waiting downloads of one kind. Above this the oldest is given up: it belongs to a search nobody looks at any more. */
+const OWN_COPY_WAITING = 120;
+/** Place in the line: 0 = chosen by the operator, 1 = full picture, 2 = gallery picture. */
+interface Turn { name: string; rank: 0 | 1 | 2; go: () => void; drop: (e: Error) => void }
+const DROPPED = new Error('too many downloads are waiting');
 /** Marks the small image in an address of this server. No card ID ends like this. */
 const SMALL = '@small';
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif' };
@@ -163,7 +168,7 @@ export class Cards {
     if (running) return running;
     const job = this.download(small ? smallSource(card.source) : card.source, name)
       .then((file) => { if (game === 'mtg') this.saveRemote(); return file; })
-      .catch((err) => { console.warn(`Could not download the image of ${card.name}:`, err.message); return null; })
+      .catch((err) => { if (err !== DROPPED) console.warn(`Could not download the image of ${card.name}:`, err.message); return null; })
       .finally(() => this.pending.delete(name));
     this.pending.set(name, job);
     return job;
@@ -182,16 +187,50 @@ export class Cards {
     }, 1000).unref();
   }
 
+  private turns: Turn[] = [];
+  private turnTimer: ReturnType<typeof setTimeout> | undefined;
   private ownCopyNext = 0;
   private ownCopyDown = 0;
-  /** After a failure the gallery stops asking for a while. A full image is one deliberate click, so it may still try. */
-  private async ownCopyTurn(small: boolean) {
-    const check = () => { if (small && Date.now() < this.ownCopyDown) throw new Error('waiting before asking the source again'); };
-    check();
-    const now = Date.now();
-    const at = this.ownCopyNext = Math.max(now, this.ownCopyNext + OWN_COPY_GAP);
-    await new Promise((r) => setTimeout(r, at - now));
-    check();
+  /** After a failure the gallery stops asking for a while. A full picture is one deliberate click, so it may still try. */
+  private checkSource(small: boolean) {
+    if (small && Date.now() < this.ownCopyDown) throw new Error('waiting before asking the source again');
+  }
+
+  private ownCopyTurn(name: string, rank: 1 | 2) {
+    return new Promise<void>((go, drop) => {
+      this.turns.push({ name, rank, go, drop });
+      const same = this.turns.filter((t) => t.rank === rank);
+      if (same.length > OWN_COPY_WAITING) { this.turns.splice(this.turns.indexOf(same[0]), 1); same[0].drop(DROPPED); }
+      this.nextTurn();
+    });
+  }
+
+  private nextTurn() {
+    if (this.turnTimer || !this.turns.length) return;
+    this.turnTimer = setTimeout(() => {
+      this.turnTimer = undefined;
+      const first = this.turns.reduce((a, b) => (b.rank < a.rank ? b : a));
+      this.turns.splice(this.turns.indexOf(first), 1);
+      this.ownCopyNext = Date.now() + OWN_COPY_GAP;
+      first.go();
+      this.nextTurn();
+    }, Math.max(0, this.ownCopyNext - Date.now()));
+  }
+
+  /** Gives up every waiting download. */
+  stop() {
+    clearTimeout(this.turnTimer);
+    this.turnTimer = undefined;
+    for (const t of this.turns.splice(0)) t.drop(DROPPED);
+  }
+
+  /** Moves the full picture of a card to the front of the line. */
+  want(game: GameId, id: string) {
+    const card = this.find(game, id);
+    if (!card?.source || !URL.canParse(card.source) || new URL(card.source).hostname !== OWN_COPY) return;
+    void this.image(game, id);
+    const turn = this.turns.find((t) => t.name === this.fileName(game, id, card.source, false));
+    if (turn) turn.rank = 0;
   }
 
   private async download(source: string, name: string) {
@@ -201,7 +240,7 @@ export class Cards {
     if (url.hostname === 'static.wikia.nocookie.net' && !url.pathname.includes('/revision/')) url.pathname += '/revision/latest/scale-to-width-down/744';
     const own = url.hostname === OWN_COPY;
     const small = own && url.pathname.includes('/cards_small/');
-    if (own) await this.ownCopyTurn(small);
+    if (own) { this.checkSource(small); await this.ownCopyTurn(name, small ? 2 : 1); this.checkSource(small); }
     // The browser waits for these small images, so a source that hangs is given up sooner.
     const res = await fetch(url, { headers: HEADERS, redirect: 'error', signal: AbortSignal.timeout(small ? 5000 : 20000) }).catch((err) => { if (own) this.ownCopyDown = Date.now() + 30_000; throw err; });
     if (own && (res.status === 403 || res.status === 429 || res.status >= 500)) this.ownCopyDown = Date.now() + 30_000;
@@ -319,6 +358,10 @@ export class Cards {
 
   addLogo(bytes: Buffer) {
     return this.inQueue(async () => `/img/uploads/${await this.place(bytes, 'logo')}`);
+  }
+
+  addBackground(bytes: Buffer) {
+    return this.inQueue(async () => `/img/uploads/${await this.place(bytes, 'background')}`);
   }
 
   /** Card back image: store upload first, then the imported one. */

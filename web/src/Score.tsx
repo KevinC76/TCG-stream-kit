@@ -41,11 +41,11 @@ export function Score({ game }: { game: GameId }) {
   const half = (side: number) => {
     const seats = seatsOf(side);
     const name = seats.map((i) => state.names[i] || `Player ${i + 1}`).join(' & ');
-    const change = (delta: number) => { act({ type: 'score', game, side, delta }); navigator.vibrate?.(delta % 5 ? 12 : 30); };
+    const change = (delta: number, from?: number) => { act({ type: 'score', game, side, delta, from }); navigator.vibrate?.(delta % 5 ? 12 : 30); };
     return (
       <section className="score-half" key={side} aria-label={name}>
         <h2><span>{name}</span><small><Recent key={`${format.id}-${sides}`} value={board.scores[side]} />{seats.map((i) => board.characters[i]?.name).filter(Boolean).join(' & ') || GAMES[game].counter}</small></h2>
-        {big ? <Keypad key={format.id} game={game} score={board.scores[side]} name={name} disabled={!online} onChange={change} /> : <div className="score-row">
+        {big ? <Keypad key={`${format.id} ${state.gameWins} ${state.roundWins}`} game={game} score={board.scores[side]} start={board.start} name={name} disabled={!online} onChange={change} /> : <div className="score-row">
           <HoldButton sign={-1} hold={hold} disabled={!online} onChange={change} label={`Subtract 1, ${name}`}>−</HoldButton>
           <output aria-live="polite" style={{ '--digits': String(board.scores[side]).length } as CSSProperties}>{board.scores[side]}</output>
           <HoldButton sign={1} hold={hold} disabled={!online} onChange={change} label={`Add 1, ${name}`}>+</HoldButton>

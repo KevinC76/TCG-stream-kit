@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { GAMES, table, type CardRef, type GameId, type MatchState, type Motion } from '../../shared/game.ts';
+import { backgroundOf } from '../../shared/scenes.ts';
 import { Back, Library, Picture, Pips, useBack, useStage } from './Overlay.tsx';
+import { Backdrop } from './Background.tsx';
 import { Clock } from './Clock.tsx';
 import { useMatch } from './useMatch.ts';
 
@@ -38,6 +40,7 @@ export function WaitingScreen({ state, motions, skew }: { state: MatchState; mot
   const g = GAMES[state.game];
   return (
     <div className={`wt n${sides} seats${sides * seatsOf(0).length}`}>
+      <Backdrop background={backgroundOf(state.scenes, 'waiting')} game={state.game} />
       <div className="wt-sides">
         {Array.from({ length: sides }, (_, side) => {
           const seats = seatsOf(side);

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp, lanAddresses } from './app.ts';
+import { obsTarget } from './obs.ts';
 import { loadPin } from './store.ts';
 
 const root = join(import.meta.dirname, '..');
@@ -10,7 +11,7 @@ const port = Number(process.env.PORT ?? 3000);
 const pin = loadPin(dataDir);
 
 if (!existsSync(distDir)) console.warn('The web pages have not been built. Run: npm run build');
-const { app } = await createApp({ dataDir, pin, port, distDir });
+const { app } = await createApp({ dataDir, pin, port, distDir, obs: obsTarget() });
 try {
   await app.listen({ port, host: '0.0.0.0' });
 } catch (err) {
@@ -25,7 +26,7 @@ console.log(`
 
   Operator    http://localhost:${port}/control     PIN: ${pin}
   OBS         http://localhost:${port}/overlay
-  Phones      http://${ip}:${port}/score/riftbound  (or /fab, /mtg, /duel-masters, /pokemon, /one-piece, /gundam, /hero-rush)
+  Phones      http://${ip}:${port}/score/riftbound  (or /fab, /mtg, /duel-masters, /pokemon, /one-piece, /gundam, /hero-rush, /lorcana, /yugioh)
 
   Press Ctrl+C to stop. The score is saved automatically.
 `);

@@ -29,7 +29,7 @@ export function MatchPanel({ m, s, ask }: { m: Match; s: MatchState; ask: (a: As
   const changeFormat = (id: string) => {
     const run = () => m.act({ type: 'setFormat', format: id });
     if (!played && board.scores.slice(0, sides).every((n, i) => n === starts(s.game, board)[i])) return run();
-    ask({ title: 'Change format?', text: 'The score goes back to its starting value and game wins go back to 0.', yes: 'Change format', run });
+    ask({ title: 'Change format?', text: 'The score goes back to its starting value and game wins go back to 0. A timer that is not in use takes the round time of the new format.', yes: 'Change format', run });
   };
   const newMatch = () => ask({
     title: 'Start a new match?', text: 'Player names, score, cards, game wins and round wins are cleared. The format, event and logos stay.',

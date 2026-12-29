@@ -85,7 +85,8 @@ export interface MatchState {
 }
 
 export type Action =
-  | { type: 'score'; game: GameId; side: number; delta: number }
+  /** `from`: only counts while the score is still this, so two phones pressing Half together halve it once. */
+  | { type: 'score'; game: GameId; side: number; delta: number; from?: number }
   | { type: 'setScore'; game: GameId; side: number; value: number }
   | { type: 'setGame'; game: GameId }
   | { type: 'setFormat'; format: string }
@@ -202,7 +203,8 @@ export function restore(saved: any): MatchState {
     boards,
     spotlight: { card: cleanCard(saved.spotlight?.card), mode: mode === 'show' ? 'show' : 'back' },
     waiting: { on: saved.waiting?.on === true, title: text(saved.waiting?.title, 60) ?? base.waiting.title },
-    timer: saved.timer ? restoreTimer(saved.timer) : timerFor(base.timer, formatOf(saved.game, boards[saved.game as GameId].format).minutes),
+    // An update must not put a clock on a stream that never had one.
+    timer: saved.timer ? restoreTimer(saved.timer) : { ...timerFor(base.timer, 0, formatOf(saved.game, boards[saved.game as GameId].format).minutes), enabled: false, byFormat: false },
     scenes: restoreScenes(saved.scenes, localUrl),
     metagame: isGame(saved.metagame?.game) ? cleanMetagame(saved.metagame.game, saved.metagame.rows, localUrl) : null,
     bracket: restoreBracket(saved.bracket),
@@ -235,6 +237,7 @@ export function reduce(s: MatchState, a: Action, now = Date.now()): MatchState {
     case 'score': {
       // A score page for an inactive game must not change the overlay.
       if (a.game !== s.game || !isSide(a.side) || !isInt(a.delta) || Math.abs(a.delta) > maxDelta(s.game)) return s;
+      if (a.from !== undefined && a.from !== board.scores[a.side]) return s;
       const value = clamp(board.scores[a.side] + a.delta, 0, maxScore(s.game));
       return value === board.scores[a.side] ? s : withBoard({ scores: put(board.scores, a.side, value) });
     }
@@ -242,13 +245,13 @@ export function reduce(s: MatchState, a: Action, now = Date.now()): MatchState {
       if (a.game !== s.game || !isSide(a.side) || !isInt(a.value)) return s;
       return withBoard({ scores: put(board.scores, a.side, clamp(a.value, 0, maxScore(s.game))) });
     case 'setGame':
-      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed(), timer: timerFor(s.timer, formatOf(a.game, s.boards[a.game].format).minutes) };
+      return !isGame(a.game) || a.game === s.game ? s : { ...s, game: a.game, gameWins: fill(0), spotlight: closed(), timer: timerFor(s.timer, now, formatOf(a.game, s.boards[a.game].format).minutes) };
     case 'setFormat': {
       const next = findFormat(s.game, a.format);
       if (!next || next.id === board.format) return s;
       // Chosen cards are kept; the score and game wins start over.
       const fresh = { ...newBoard(next), characters: board.characters, battlefields: board.battlefields };
-      return { ...withBoard({ ...fresh, scores: starts(s.game, fresh) }), gameWins: fill(0), timer: timerFor(s.timer, next.minutes) };
+      return { ...withBoard({ ...fresh, scores: starts(s.game, fresh) }), gameWins: fill(0), timer: timerFor(s.timer, now, next.minutes) };
     }
     case 'setName': {
       const name = text(a.name);
@@ -381,4 +384,4 @@ export type ServerMessage =
   | { type: 'auth'; ok: boolean; message?: string }
   | { type: 'error'; message: string }
   | { type: 'obs'; status: ObsStatus }
-  | { type: 'heartbeat' };
+  | { type: 'heartbeat'; now: number };

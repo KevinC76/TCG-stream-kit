@@ -236,6 +236,8 @@ async function lorcana(): Promise<CatalogCard[]> {
   const { results } = await json('https://api.lorcast.com/v0/sets');
   const found = new Map<string, { special: boolean; card: CatalogCard }>();
   for (const set of results) {
+    // Grey "for beta test only" prints that no store plays with; they would come first in every search.
+    if (set.name === 'Format Coconut') continue;
     // Lorcast asks for 50-100 ms between requests.
     await new Promise((r) => setTimeout(r, 100));
     for (const c of await json(`https://api.lorcast.com/v0/sets/${encodeURIComponent(set.code)}/cards`)) {
