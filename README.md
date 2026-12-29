@@ -55,6 +55,8 @@ OBS now has these scenes, in the **Scenes** box at the bottom left:
 | **TCG Waiting Screen** | Before and between matches |
 | **TCG Match** | Two players, or two teams |
 | **TCG Match (3-4 players)** | Commander and other games with 3 or 4 separate players |
+| **TCG Metagame** | How many players brought each deck, from the **Metagame** view |
+| **TCG Top Cut** | The bracket, from the **Top cut** view |
 
 Click a scene to show it, in OBS or on the operator page. If the button does not work, double-click **Connect OBS (Windows).bat** or **Connect OBS (Mac).command** in the scoreboard folder: it makes the same scenes.
 
@@ -84,13 +86,24 @@ Click a scene to show it, in OBS or on the operator page. If the button does not
 
 On the operator page, press **Stream** in the top bar. There you:
 
-- switch between the match, the casters and the waiting screen,
+- switch between the match, the casters, the waiting screen, the metagame and the top cut,
 - pick one of three layouts: **Right column**, **Full camera** or **Two sides**,
 - show or hide the timer, card, logos, round wins and event name,
 - type the names of one or two casters,
 - choose the background: the look of your game, a colour, a gradient or your own picture.
 
 A new layout or another camera needs **Send to OBS**. Everything else shows right away. [Every page, explained](docs/pages.md#stream-view) has the details.
+
+### Metagame and top cut
+
+For tournaments, the operator page has two more views:
+
+- **Metagame:** choose an Excel or CSV file, or paste a list, and viewers see how many players brought each deck. The names of the players stay in your browser.
+- **Top cut:** type, paste or load 2 to 32 players and press the winner of each match. **Play on the table** fills in the names and the round on the scoreboard.
+
+![A bracket of eight players on stream](docs/images/top-cut.jpg)
+
+[Every page, explained](docs/pages.md#metagame-view) shows each step, and [Tournament files](docs/tournament-files.md) has examples to fill in.
 
 ### The waiting screen
 

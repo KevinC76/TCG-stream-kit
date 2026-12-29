@@ -1,5 +1,7 @@
 /** Match state and the rules for changing it. Shared by the server, web and tests. */
 import { FORMATS, findFormat, formatOf, type Format } from './formats.ts';
+import { bracketRounds, bracketSize, reduceBracket, restoreBracket, roundName, type Bracket, type BracketAction } from './bracket.ts';
+import { cleanMetagame, type Metagame, type MetagameAction } from './metagame.ts';
 import { newScenes, reduceScenes, restoreScenes, type ObsStatus, type SceneAction, type Scenes } from './scenes.ts';
 import { newTimer, reduceTimer, restoreTimer, timerFor, type Timer, type TimerAction } from './timer.ts';
 
@@ -78,6 +80,8 @@ export interface MatchState {
   timer: Timer;
   /** Layout, casters and backgrounds. */
   scenes: Scenes;
+  metagame: Metagame | null;
+  bracket: Bracket | null;
 }
 
 export type Action =
@@ -106,7 +110,9 @@ export type Action =
   | { type: 'addLogo'; url: string }
   | { type: 'removeLogo'; url: string }
   | TimerAction
-  | SceneAction;
+  | SceneAction
+  | MetagameAction
+  | BracketAction;
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 const isInt = (v: unknown): v is number => Number.isInteger(v);
@@ -146,6 +152,8 @@ export function initialState(): MatchState {
     waiting: { on: false, title: WAITING_TITLES[0] },
     timer: newTimer(FORMATS.riftbound[0].minutes),
     scenes: newScenes(),
+    metagame: null,
+    bracket: null,
   };
 }
 
@@ -198,6 +206,8 @@ export function restore(saved: any): MatchState {
     // An update must not put a clock on a stream that never had one.
     timer: saved.timer ? restoreTimer(saved.timer) : { ...timerFor(base.timer, 0, formatOf(saved.game, boards[saved.game as GameId].format).minutes), enabled: false, byFormat: false },
     scenes: restoreScenes(saved.scenes, localUrl),
+    metagame: isGame(saved.metagame?.game) ? cleanMetagame(saved.metagame.game, saved.metagame.rows, localUrl) : null,
+    bracket: restoreBracket(saved.bracket),
   };
 }
 
@@ -335,6 +345,26 @@ export function reduce(s: MatchState, a: Action, now = Date.now()): MatchState {
     case 'pickLayout': case 'applyLayout': case 'show': case 'caster': case 'casterCameras': case 'background': {
       const scenes = reduceScenes(s.scenes, a, localUrl);
       return scenes === s.scenes ? s : { ...s, scenes };
+    }
+    case 'metagame': {
+      const metagame = isGame(a.game) ? cleanMetagame(a.game, a.rows, localUrl) : null;
+      return metagame ? { ...s, metagame } : s;
+    }
+    case 'metagameClear': return s.metagame ? { ...s, metagame: null } : s;
+    case 'bracketTable': {
+      const bracket = reduceBracket(s.bracket, a);
+      if (!bracket || bracket === s.bracket || seats !== 2) return s;
+      const { seeds } = bracketRounds(bracket)[a.round][a.match];
+      const [left, right] = seeds.map((seed) => bracket.entrants[seed! - 1].name);
+      return {
+        ...withBoard({ scores: fill(board.start), characters: fill(null), battlefields: noFields() }),
+        bracket, names: [left, right, ...s.names.slice(2)], gameWins: fill(0), roundWins: fill(0), spotlight: closed(),
+        roundLabel: roundName(bracketSize(bracket.entrants.length) / 2 ** a.round),
+      };
+    }
+    case 'bracketStart': case 'bracketEntrant': case 'bracketWin': case 'bracketHalf': case 'bracketClear': {
+      const bracket = reduceBracket(s.bracket, a);
+      return bracket === s.bracket ? s : { ...s, bracket };
     }
     case 'timer': {
       const timer = reduceTimer(s.timer, a, now);

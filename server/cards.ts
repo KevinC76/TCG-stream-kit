@@ -5,6 +5,7 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { join } from 'node:path';
 import type { CardRef, GameId, Motion as MotionRef } from '../shared/game.ts';
+import { DECK_IS_CARD } from '../shared/metagame.ts';
 import { moveFile, readJson } from './files.ts';
 
 export type CardKind = 'character' | 'battlefield' | 'card' | 'back';
@@ -25,10 +26,16 @@ const OWN_COPY = 'images.ygoprodeck.com';
 const OWN_COPY_GAP = 100;
 /** Waiting downloads of one kind. Above this the oldest is given up: it belongs to a search nobody looks at any more. */
 const OWN_COPY_WAITING = 120;
+/** Downloads from the other sources at the same time. */
+const DOWNLOADS = 6;
+const MAX_WAITING = 240;
+const MAX_WORDS = 8;
 /** Place in the line: 0 = chosen by the operator, 1 = full picture, 2 = gallery picture. */
 interface Turn { name: string; rank: 0 | 1 | 2; go: () => void; drop: (e: Error) => void }
 const DROPPED = new Error('too many downloads are waiting');
 /** Marks the small image in an address of this server. No card ID ends like this. */
+/** These sites do not let a browser show their pictures on another page, so the pages always get the copy of this server. */
+const NO_HOTLINK = [OWN_COPY, 'en.onepiece-cardgame.com'];
 const SMALL = '@small';
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/avif': 'avif' };
 const MAX_IMAGE = 15 * 1024 * 1024;
@@ -77,6 +84,14 @@ export class Cards {
     return { id: c.id, name: c.name, image, cutout, credit: c.credit, detail: c.detail, ...(c.life && { life: c.life }) };
   }
 
+  private foldedCards = new WeakMap<CatalogCard, [name: string, all: string]>();
+  /** The name, and the name with its details, ready for searching. Thousands of cards are compared for every letter typed. */
+  private folded(c: CatalogCard) {
+    let f = this.foldedCards.get(c);
+    if (!f) this.foldedCards.set(c, f = [fold(c.name), fold(`${c.name} ${c.detail}`)]);
+    return f;
+  }
+
   async search(game: GameId, query: string, kind: CardKind | null, colors: string[] = [], gone: () => boolean = () => false) {
     const q = fold(query.trim());
     // A Duel Party partner can be any creature.
@@ -87,10 +102,29 @@ export class Cards {
       .filter((u) => u.game === game && u.id.startsWith('upload-') && u.kind !== 'back' && (!kind || u.kind === kind) && fold(u.name).includes(q))
       .map((u) => this.toRef(game, { id: u.id, name: u.name, kind: u.kind, detail: 'Store upload', source: null }));
     if (game === 'mtg') return [...custom, ...(q.length < 2 && !colors.length ? [] : await this.scryfall([query.trim(), kind === 'character' && '(is:commander or t:planeswalker)', colors.length && (colors[0] === 'c' ? 'c:c' : `c>=${colors.join('')}`)].filter(Boolean).join(' '), fold(query.trim()), colors, gone)).map((c) => this.toRef(game, c))];
-    const words = q.split(/\s+/).filter(Boolean);
-    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && words.every((w) => fold(detail ? `${c.name} ${c.detail}` : c.name).includes(w)));
-    hits.sort((a, b) => Number(fold(b.name).startsWith(q)) - Number(fold(a.name).startsWith(q)) || a.name.localeCompare(b.name));
+    const words = [...new Set(q.split(/\s+/).filter(Boolean))].slice(0, MAX_WORDS);
+    const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && (!words.length || words.every((w) => this.folded(c)[detail ? 1 : 0].includes(w))));
+    hits.sort((a, b) => Number(this.folded(b)[0].startsWith(q)) - Number(this.folded(a)[0].startsWith(q)) || a.name.localeCompare(b.name));
     return [...custom, ...hits.slice(0, kind && kind !== 'card' ? 200 : 60).map((c) => this.toRef(game, c))];
+  }
+
+  /**
+   * The hero, legend or Leader that each deck name stands for, or null. Several cards can share a name
+   * (One Piece has many Leaders called Luffy), and a wrong picture is worse than none, so only a single match counts.
+   */
+  decks(game: GameId, names: string[]): Record<string, { name: string; image: string } | null> {
+    const own = this.uploads.filter((u) => u.game === game && u.id.startsWith('upload-') && u.kind === 'character').map((u): CatalogCard => ({ id: u.id, name: u.name, kind: u.kind, detail: '', source: null }));
+    const all = DECK_IS_CARD.includes(game) ? [...own, ...(this.catalogs.get(game) ?? []).filter((c) => c.kind === 'character')] : [];
+    const plain = (s: string) => fold(s).replace(/[^\p{L}\p{N}]/gu, '');
+    const index = (of: (c: CatalogCard) => string) => { const m = new Map<string, CatalogCard[]>(); for (const c of all) m.set(of(c), [...(m.get(of(c)) ?? []), c]); return m; };
+    const [exact, loose, short, numbers] = [index((c) => c.name), index((c) => plain(c.name)), index((c) => plain(c.name.split(/, | - /)[0])), index((c) => c.id.toUpperCase())];
+    return Object.fromEntries(names.map((name) => {
+      // "OP05-060 Luffy" says exactly which Leader it is.
+      const number = /\b[A-Z]{1,4}\d{0,3}-\d{3}\b/i.exec(name)?.[0].toUpperCase();
+      const found = (number && numbers.get(number)) || exact.get(name.trim()) || (plain(name) && (loose.get(plain(name)) ?? short.get(plain(name)))) || [];
+      const image = found.length === 1 ? this.toRef(game, found[0]).image : null;
+      return [name, image ? { name: found[0].name, image } : null];
+    }));
   }
 
   /** Scryfall limits searches to 2 requests per second, so requests are queued. */
@@ -152,7 +186,7 @@ export class Cards {
     if (file) return { file };
     if (!source || !URL.canParse(source)) return null;
     void this.image(game, id, true);
-    if (new URL(source).hostname === OWN_COPY) return { url: `/img/card/${game}/${encodeURIComponent(id + SMALL)}` };
+    if (NO_HOTLINK.includes(new URL(source).hostname)) return { url: `/img/card/${game}/${encodeURIComponent(id + SMALL)}` };
     return { url: smallSource(source) };
   }
 
@@ -166,7 +200,7 @@ export class Cards {
     if (!card?.source) return Promise.resolve(null);
     const running = this.pending.get(name);
     if (running) return running;
-    const job = this.download(small ? smallSource(card.source) : card.source, name)
+    const job = this.download(small ? smallSource(card.source) : card.source, name, small ? 2 : 1)
       .then((file) => { if (game === 'mtg') this.saveRemote(); return file; })
       .catch((err) => { if (err !== DROPPED) console.warn(`Could not download the image of ${card.name}:`, err.message); return null; })
       .finally(() => this.pending.delete(name));
@@ -198,21 +232,32 @@ export class Cards {
 
   private ownCopyTurn(name: string, rank: 1 | 2) {
     return new Promise<void>((go, drop) => {
-      this.turns.push({ name, rank, go, drop });
-      const same = this.turns.filter((t) => t.rank === rank);
-      if (same.length > OWN_COPY_WAITING) { this.turns.splice(this.turns.indexOf(same[0]), 1); same[0].drop(DROPPED); }
+      this.join(this.turns, { name, rank, go, drop }, OWN_COPY_WAITING);
       this.nextTurn();
     });
+  }
+  private join(line: Turn[], turn: Turn, max: number) {
+    line.push(turn);
+    const same = line.filter((t) => t.rank === turn.rank);
+    if (same.length > max) { line.splice(line.indexOf(same[0]), 1); same[0].drop(DROPPED); }
+  }
+  private first(line: Turn[]) { return line.splice(line.indexOf(line.reduce((a, b) => (b.rank < a.rank ? b : a))), 1)[0]; }
+
+  private slots: Turn[] = [];
+  private running = 0;
+  private slot(name: string, rank: 1 | 2) {
+    return new Promise<void>((go, drop) => { this.join(this.slots, { name, rank, go, drop }, MAX_WAITING); this.nextSlot(); });
+  }
+  private nextSlot() {
+    while (this.running < DOWNLOADS && this.slots.length) { this.running++; this.first(this.slots).go(); }
   }
 
   private nextTurn() {
     if (this.turnTimer || !this.turns.length) return;
     this.turnTimer = setTimeout(() => {
       this.turnTimer = undefined;
-      const first = this.turns.reduce((a, b) => (b.rank < a.rank ? b : a));
-      this.turns.splice(this.turns.indexOf(first), 1);
       this.ownCopyNext = Date.now() + OWN_COPY_GAP;
-      first.go();
+      this.first(this.turns).go();
       this.nextTurn();
     }, Math.max(0, this.ownCopyNext - Date.now()));
   }
@@ -221,19 +266,25 @@ export class Cards {
   stop() {
     clearTimeout(this.turnTimer);
     this.turnTimer = undefined;
-    for (const t of this.turns.splice(0)) t.drop(DROPPED);
+    for (const t of [...this.turns.splice(0), ...this.slots.splice(0)]) t.drop(DROPPED);
   }
 
   /** Moves the full picture of a card to the front of the line. */
   want(game: GameId, id: string) {
     const card = this.find(game, id);
-    if (!card?.source || !URL.canParse(card.source) || new URL(card.source).hostname !== OWN_COPY) return;
+    if (!card?.source) return;
     void this.image(game, id);
-    const turn = this.turns.find((t) => t.name === this.fileName(game, id, card.source, false));
+    const turn = [...this.turns, ...this.slots].find((t) => t.name === this.fileName(game, id, card.source, false));
     if (turn) turn.rank = 0;
   }
 
-  private async download(source: string, name: string) {
+  private async download(source: string, name: string, rank: 1 | 2) {
+    if (URL.canParse(source) && new URL(source).hostname === OWN_COPY) return this.fetchImage(source, name);
+    await this.slot(name, rank);
+    try { return await this.fetchImage(source, name); } finally { this.running--; this.nextSlot(); }
+  }
+
+  private async fetchImage(source: string, name: string) {
     const url = new URL(source);
     if (url.protocol !== 'https:' || !IMAGE_HOSTS.some((h) => h.test(url.hostname))) throw new Error(`host not allowed: ${url.hostname}`);
     if (url.hostname === 'cmsassets.rgpub.io') { if (!url.searchParams.has('w')) url.searchParams.set('w', '744'); url.searchParams.set('fm', 'webp'); }

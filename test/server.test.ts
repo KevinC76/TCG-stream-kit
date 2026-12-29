@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { connect, type AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
@@ -383,6 +383,95 @@ test('a hero video lives in the store folder: PIN, file type, reuse, restart, un
   rmSync(join(dir, 'videos', 'Own file.MP4'));
   assert.equal(new Cards(dir).motion('fab', 'viserai/1'), null);
   op.close();
+});
+
+test('deck names find their card: exact, without punctuation, and without the title when only one fits', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'overlay-'));
+  mkdirSync(join(dir, 'cards'));
+  const cards = (game: string, list: [id: string, name: string, kind?: string][]) => writeFileSync(join(dir, 'cards', `${game}.json`), JSON.stringify(list.map(([id, name, kind = 'character']) => ({ id, name, kind, detail: '', source: 'https://images.example/x.png' }))));
+  cards('fab', [['b1', 'Bravo, Showstopper'], ['k1', 'Kano'], ['k2', 'Kano, Dracai of Aether'], ['y1', 'Kayo, Armed and Dangerous'], ['y2', 'Kayo, Strong-arm'], ['s1', 'Snatch', 'card']]);
+  cards('riftbound', [['j1', 'Jinx - Loose Cannon'], ['s', "Kai'Sa - Daughter of the Void"]]);
+  cards('one-piece', [['OP05-060', 'Monkey.D.Luffy'], ['OP09-061', 'Monkey.D.Luffy'], ['OP05-098', 'Enel']]);
+  const { host } = await start(t, dir);
+  const post = async (body: unknown, pin: string | null = PIN) => {
+    const res = await fetch(`http://${host}/api/decks`, { method: 'POST', headers: { 'content-type': 'application/json', ...(pin && { 'x-pin': pin }) }, body: JSON.stringify(body) });
+    return { code: res.status, body: await res.json() as any };
+  };
+  const names = async (game: string, list: string[]) => { const { code, body } = await post({ game, names: list }); assert.equal(code, 200); return list.map((n) => body[n]?.name ?? null); };
+  assert.deepEqual((await post({ game: 'fab', names: ['Bravo'] })).body, { Bravo: { name: 'Bravo, Showstopper', image: '/img/card/fab/b1' } });
+  assert.deepEqual(await names('fab', ['Kano', 'KANO dracai of aether', 'Kayo', 'Snatch', '', '!!', 'Nobody']), ['Kano', 'Kano, Dracai of Aether', null, null, null, null, null]);
+  assert.deepEqual(await names('riftbound', ['Jinx, Loose Cannon', 'jinx', 'Kaisa', 'Kai\u2019Sa - Daughter of the Void']), ['Jinx - Loose Cannon', 'Jinx - Loose Cannon', "Kai'Sa - Daughter of the Void", "Kai'Sa - Daughter of the Void"]);
+  // Two Leaders share this name, so only the number decides.
+  assert.deepEqual(await names('one-piece', ['Monkey.D.Luffy', 'Luffy (OP05-060)', 'op09-061', 'enel']), [null, 'Monkey.D.Luffy', 'Monkey.D.Luffy', 'Enel']);
+  assert.equal((await post({ game: 'one-piece', names: ['OP09-061'] })).body['OP09-061'].image, '/img/card/one-piece/OP09-061');
+  // A game whose decks are not cards, and names that are keys of every object.
+  assert.deepEqual((await post({ game: 'mtg', names: ['Bravo'] })).body, { Bravo: null });
+  assert.deepEqual(Object.keys((await post({ game: 'fab', names: ['__proto__', 'constructor'] })).body), ['__proto__', 'constructor']);
+
+  for (const body of [null, {}, { game: 'constructor', names: ['a'] }]) assert.equal((await post(body)).code, 404);
+  for (const list of ['Bravo', [], [5], [null], Array(201).fill('a'), ['x'.repeat(301)]]) assert.equal((await post({ game: 'fab', names: list })).code, 400);
+  assert.equal((await post({ game: 'fab', names: ['x'.repeat(200_000)] })).code, 413);
+  assert.equal((await post({ game: 'fab', names: ['Bravo'] }, null)).code, 401);
+  assert.equal((await post({ game: 'fab', names: ['Bravo'] }, '000000')).code, 401);
+});
+
+test('the largest metagame, with long Japanese names, fits in one message', async (t) => {
+  const { host } = await start(t);
+  const op = await client(host);
+  op.send({ type: 'auth', pin: PIN });
+  await op.until((m) => m.type === 'auth' && m.ok);
+  const rows = Array.from({ length: 80 }, (_, i) => ({ name: `${'龍'.repeat(57)}${i}`, count: 1, image: `/img/card/one-piece/${'x'.repeat(100)}`, colors: [] }));
+  op.send({ type: 'action', action: { type: 'metagame', game: 'one-piece', rows } });
+  assert.equal((await op.until((m) => m.state?.metagame)).state.metagame.rows.length, 80);
+  op.close();
+});
+
+test('a website cannot lock the operator out, and a name that is not ours is refused', async (t) => {
+  const { app } = await start(t);
+  const get = (headers: Record<string, string>) => app.inject({ url: '/api/videos', headers });
+  // What eight images on another site do: requests without a PIN.
+  for (let i = 0; i < 12; i++) assert.equal((await get({})).statusCode, 401);
+  assert.equal((await get({ 'x-pin': PIN })).statusCode, 200);
+  for (let i = 0; i < 8; i++) assert.equal((await get({ 'x-pin': '000000' })).statusCode, 401);
+  assert.equal((await get({ 'x-pin': PIN })).statusCode, 429);
+  // A site that points its own name at this computer sends a matching Origin.
+  for (const host of ['evil.example:3000', 'localhost.evil.example', '127.0.0.1.evil.example', `${hostname().split('.')[0]}.evil.example`]) assert.equal((await app.inject({ url: '/api/info', headers: { host, origin: `http://${host}` } })).statusCode, 403, host);
+  const page = await app.inject({ url: '/score', headers: { host: 'evil.example:3000' } });
+  assert.deepEqual([page.statusCode, page.headers['content-type']], [403, 'text/plain; charset=utf-8']);
+  assert.match(page.body, /Use the address with numbers, for example http:\/\/\d/);
+  const own = hostname().split('.')[0];
+  for (const host of ['localhost:3000', '192.168.1.7:3000', '[::1]:3000', `${own}:3000`, `${own}.local:3000`, `${own}.lan:3000`, `${own}.fritz.box:3000`]) {
+    const res = await app.inject({ url: '/api/info', headers: { host, origin: `http://${host.toLowerCase()}` } });
+    assert.deepEqual([res.statusCode, res.headers['x-content-type-options'], res.headers['content-security-policy']], [200, 'nosniff', "frame-ancestors 'self'"], host);
+  }
+});
+
+test('a phone that floods the server loses its extra taps, the others keep theirs', async (t) => {
+  const { host } = await start(t);
+  const [flood, player] = await Promise.all([client(host), client(host)]);
+  for (let i = 0; i < 500; i++) flood.send(score(1));
+  player.send(score(1, 1));
+  const { state } = await player.until((m) => m.state?.boards.riftbound.scores[1] === 1);
+  assert.ok(state.boards.riftbound.scores[0] >= 80 && state.boards.riftbound.scores[0] < 140, `${state.boards.riftbound.scores[0]} taps counted`);
+  flood.close(); player.close();
+});
+
+test('a connection that never reads is closed before it fills the memory', async (t) => {
+  const { app, host } = await start(t);
+  const deaf = connect(Number(host.split(':')[1]), '127.0.0.1');
+  deaf.on('error', () => {});
+  deaf.write(`GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.alloc(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n\r\n`);
+  await new Promise((r) => deaf.once('data', r));
+  deaf.pause();
+  const op = await client(host);
+  op.send({ type: 'auth', pin: PIN });
+  await op.until((m) => m.type === 'auth' && m.ok);
+  const sockets = () => app.websocketServer.clients.size;
+  assert.equal(sockets(), 2);
+  const rows = (n: number) => Array.from({ length: 80 }, (_, i) => ({ name: `${'龍'.repeat(55)}${n}-${i}`, count: 1, image: null, colors: [] }));
+  for (let n = 0; n < 400 && sockets() === 2; n++) { op.send({ type: 'action', action: { type: 'metagame', game: 'one-piece', rows: rows(n) } }); await op.until((m) => m.state?.metagame?.rows.some((r: any) => r.name.endsWith(`${n}-0`))); }
+  assert.equal(sockets(), 1);
+  op.close(); deaf.destroy();
 });
 
 test('a closed server lets go of connections that a browser opened but never used', async (t) => {

@@ -134,14 +134,41 @@ test('import: Lorcast and YGOPRODeck lists become cards, and only the named game
 test('a flood of gallery pictures cannot hold up the card that the operator shows', async (t) => {
   const { dir, asked } = await withCards(t, 'yugioh', ygo(400), () => new Response(new Uint8Array(JPG)));
   const cards = new Cards(dir);
+  t.after(() => cards.stop());
   const small = Array.from({ length: 300 }, (_, i) => cards.image('yugioh', String(i), true));
   const full = Array.from({ length: 50 }, (_, i) => cards.image('yugioh', String(i + 300)));
   cards.want('yugioh', '399');
   assert.ok(await cards.image('yugioh', '399'));
-  assert.ok(asked.length <= 2, `${asked.length} downloads came first`);
-  assert.match(asked.at(-1)!.url, /\/cards\/399\.jpg$/);
+  // One other may already have started, and more may follow while this one is written to the disk.
+  const place = asked.findIndex((a) => a.url.endsWith('/cards/399.jpg'));
+  assert.ok(place === 0 || place === 1, `it was number ${place + 1}`);
   // Above the limit the oldest are given up at once, instead of filling the disk for minutes.
   assert.deepEqual(await Promise.all(small.slice(0, 180)), Array(180).fill(null));
   cards.stop();
   await Promise.all([...small, ...full]);
+});
+
+test('downloads: six at a time, and the card that the operator shows goes first', async (t) => {
+  // Every download waits until the test lets it go, so the speed of the computer does not matter.
+  const held: (() => void)[] = [];
+  const { dir, asked } = await withCards(t, 'pokemon', Array.from({ length: 60 }, (_, i) => `https://images.pokemontcg.io/set/${i}.png`), async () => {
+    await new Promise<void>((go) => held.push(go));
+    return new Response(new Uint8Array(JPG));
+  });
+  const until = async (n: number) => { while (asked.length < n) await new Promise((r) => setTimeout(r, 1)); await new Promise((r) => setTimeout(r, 5)); assert.equal(asked.length, n); };
+  const cards = new Cards(dir);
+  const all = Array.from({ length: 60 }, (_, i) => cards.image('pokemon', String(i)));
+  cards.want('pokemon', '59');
+  await until(6);
+  for (let n = 7; n <= 60; n++) { held.shift()!(); await until(n); if (n === 7) assert.match(asked[6].url, /\/59\.png$/); }
+  held.forEach((go) => go());
+  assert.ok((await Promise.all(all)).every(Boolean));
+});
+
+test('One Piece pictures come from this server, because their site refuses other pages', async (t) => {
+  const { app, get } = await withCards(t, 'one-piece', ['https://en.onepiece-cardgame.com/images/cardlist/card/OP01-001.png?1'], () => new Response(new Uint8Array(JPG)));
+  const first = await app.inject('/img/card/one-piece/0?s=1');
+  assert.match(first.headers.location!, /^\/img\/card\/one-piece\//);
+  const picture = await get('/img/card/one-piece/0?s=1');
+  assert.deepEqual([picture.statusCode, picture.headers['content-type']], [200, 'image/jpeg']);
 });

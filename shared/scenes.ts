@@ -5,6 +5,8 @@ export const SCENES = {
   match: { label: 'Match', obs: 'TCG Match' },
   caster: { label: 'Caster', obs: 'TCG Caster' },
   waiting: { label: 'Waiting', obs: 'TCG Waiting Screen' },
+  metagame: { label: 'Metagame', obs: 'TCG Metagame' },
+  bracket: { label: 'Top cut', obs: 'TCG Top Cut' },
 } as const;
 export type SceneId = keyof typeof SCENES;
 export const SCENE_IDS = Object.keys(SCENES) as SceneId[];

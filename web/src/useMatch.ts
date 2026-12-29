@@ -52,7 +52,6 @@ export function useMatch() {
       const feed = () => { heard = Date.now(); clearTimeout(watchdog); watchdog = setTimeout(end, SILENCE_MS); };
       feed();
       ws.onopen = () => {
-        retry = 0;
         feed();
         const pin = sessionStorage.getItem(PIN_KEY);
         if (pin && location.pathname.startsWith('/control')) { triedPin.current = pin; ws.send(JSON.stringify({ type: 'auth', pin })); }
@@ -64,6 +63,8 @@ export function useMatch() {
         feed();
         const m = JSON.parse(e.data) as ServerMessage;
         if (m.type === 'state') {
+          // Not in onopen: a server with too many pages opens the connection and closes it at once.
+          retry = 0;
           if (build !== null && m.build !== build) return location.reload();
           build = m.build; setState(m.state); setCanUndo(m.canUndo); setLibrary(m.library); setMotions(m.motions); sync(m.now); setOnline(true);
         }
@@ -133,6 +134,13 @@ export async function saveMotion(game: string, card: string, change: File | { fi
   else if (change) { body = JSON.stringify(change); headers['content-type'] = 'application/json'; }
   const res = await fetch(`/api/motion/${game}/${encodeURIComponent(card)}`, { method: change instanceof File ? 'POST' : change ? 'PATCH' : 'DELETE', body, headers });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save the video.');
+}
+
+/** The card behind each deck name, or null when no card has that name. */
+export async function findDecks(game: string, names: string[]): Promise<Record<string, { name: string; image: string | null } | null>> {
+  const res = await fetch('/api/decks', { method: 'POST', headers: { ...pinHeader(), 'content-type': 'application/json' }, body: JSON.stringify({ game, names }) });
+  if (!res.ok) throw new Error('Could not look up the pictures.');
+  return res.json();
 }
 
 /** Everything that talks to OBS. The server does the work; the OBS password never reaches the browser. */

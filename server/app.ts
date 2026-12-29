@@ -1,7 +1,8 @@
 import { COLORS, parseColors } from '../shared/colors.ts';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { networkInterfaces } from 'node:os';
+import { isIP } from 'node:net';
+import { hostname, networkInterfaces } from 'node:os';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import websocket from '@fastify/websocket';
@@ -17,10 +18,27 @@ import { Cards, MAX_VIDEO_MB, isVideoName, type CardKind } from './cards.ts';
 const HEARTBEAT_MS = 4000;
 const MAX_FAILS = 8;
 const LOCK_MS = 60_000;
+/** Deck names in one request. A chart holds fewer, but a file can have more before the operator merges them. */
+const MAX_NAMES = 200;
 
 export function lanAddresses(): string[] {
   return Object.values(networkInterfaces()).flat().flatMap((i) => (i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254.') ? [i.address] : []));
 }
+
+/** Everyone on the shop's Wi-Fi can open a connection, so none may cost much. */
+const MAX_UNREAD = 1_000_000;
+const MAX_SOCKETS = 40;
+const MAX_SEARCHES = 6;
+/** Messages without a PIN: this many at once, then this many a second. Two players on one phone do not tap faster. */
+const TAPS = 80;
+const TAPS_PER_SECOND = 40;
+const isLocal = (ip: string) => /^(::ffff:)?127\.|^::1$/.test(ip);
+/** Other names could belong to a website that points its own name at this computer. */
+const isOwnName = (name: string) => {
+  const own = hostname().split('.')[0].toLowerCase();
+  // Routers add an ending of their own. None of these can be bought by a website.
+  return name === 'localhost' || isIP(name.replace(/^\[|\]$/g, '')) > 0 || name === own || ['local', 'lan', 'home', 'home.arpa', 'internal', 'localdomain', 'fritz.box'].some((end) => name === `${own}.${end}`);
+};
 
 const digest = (s: string) => createHash('sha256').update(s).digest();
 
@@ -50,18 +68,24 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   };
 
   /** Other sites open on the same phone must not send commands to this server. */
-  const sameOrigin = (req: FastifyRequest) => {
+  const refusal = (req: FastifyRequest) => {
     const { origin, host } = req.headers;
-    if (!origin) return true;
     try {
-      const o = new URL(origin);
-      return o.host === host || (o.hostname === new URL(`http://${host}`).hostname && o.port === '5173');
-    } catch { return false; }
+      const own = new URL(`http://${host}`);
+      if (!isOwnName(own.hostname)) return `This name does not belong to the scoreboard. Use the address with numbers, for example http://${lanAddresses()[0] ?? '192.168.1.10'}:${opts.port}. The operator page lists it under Addresses.`;
+      if (!origin || new URL(origin).host === own.host) return null;
+    } catch { /* not an address */ }
+    return 'Origin not allowed.';
   };
 
-  const send = (ws: WebSocket, msg: ServerMessage) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg)); };
+  const sendText = (ws: WebSocket, text: string) => {
+    // A page that does not read must not fill the memory. It reconnects by itself.
+    if (ws.bufferedAmount > MAX_UNREAD) return ws.terminate();
+    if (ws.readyState === ws.OPEN) ws.send(text);
+  };
+  const send = (ws: WebSocket, msg: ServerMessage) => sendText(ws, JSON.stringify(msg));
   const stateMessage = (): ServerMessage => ({ type: 'state', state: store.state, canUndo: store.canUndo, library: cards.library, build, now: Date.now(), motions: store.state.boards[store.state.game].characters.map((c) => cards.motion(store.state.game, c?.id)) });
-  const broadcast = () => { const m = stateMessage(); for (const ws of clients) send(ws, m); };
+  const broadcast = () => { const m = JSON.stringify(stateMessage()); for (const ws of clients) sendText(ws, m); };
   store.onChange(broadcast);
   const obs = new Obs(store, { target: opts.obs ?? null, base: `http://localhost:${opts.port}`, dir: opts.dataDir, retryMs: opts.obsRetryMs },
     (status) => { for (const ws of operators) send(ws, { type: 'obs', status }); });
@@ -77,15 +101,25 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   }, HEARTBEAT_MS);
   app.addHook('onClose', async () => { obs.stop(); clearInterval(heartbeat); cards.stop(); for (const ws of clients) ws.terminate(); await store.flush(); });
 
-  await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
+  // A metagame of 80 decks with long Japanese names and pictures is about 30 KB.
+  await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
   await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1, fields: 8 } });
 
   app.addHook('onRequest', async (req, reply) => {
-    if (!sameOrigin(req)) return reply.code(403).send({ error: 'Origin not allowed.' });
+    reply.header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "frame-ancestors 'self'");
+    const error = refusal(req);
+    // Somebody who typed the address reads this in the browser.
+    if (error) return reply.code(403).send(/^\/(api|img|ws)\b/.test(req.url) ? { error } : error);
   });
 
+  const perAddress = new Map<string, number>();
   app.get('/ws', { websocket: true }, (ws, req) => {
     let operator = false;
+    const sockets = (perAddress.get(req.ip) ?? 0) + 1;
+    if (sockets > MAX_SOCKETS && !isLocal(req.ip)) return ws.close(1013, 'Too many pages');
+    perAddress.set(req.ip, sockets);
+    ws.on('close', () => { const n = perAddress.get(req.ip)! - 1; if (n) perAddress.set(req.ip, n); else perAddress.delete(req.ip); });
+    let [taps, tapAt] = [TAPS, Date.now()];
     clients.add(ws);
     alive.add(ws);
     ws.on('pong', () => alive.add(ws));
@@ -93,6 +127,13 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     ws.on('close', left);
     ws.on('error', left);
     ws.on('message', (raw) => {
+      if (!operator) {
+        const now = Date.now();
+        taps = Math.min(TAPS, taps + ((now - tapAt) / 1000) * TAPS_PER_SECOND);
+        tapAt = now;
+        if (taps < 1) return;
+        taps--;
+      }
       let msg: ClientMessage;
       try { msg = JSON.parse(raw.toString()); } catch { return; }
       if (!msg || typeof msg !== 'object') return;
@@ -119,16 +160,27 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
 
   app.get('/api/info', async () => ({ addresses: lanAddresses(), port: opts.port, cards: cards.counts() }));
 
+  const searches = new Map<string, number>();
   app.get<{ Params: { game: string }; Querystring: { q?: string; kind?: string; colors?: string } }>('/api/cards/:game', async (req, reply) => {
     const { game } = req.params;
     if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
+    // Searches wait in one line for some games, so one phone may not fill it.
+    const running = (searches.get(req.ip) ?? 0) + 1;
+    if (running > MAX_SEARCHES && !isLocal(req.ip)) return reply.code(429).send({ error: 'Too many searches at once. Wait a moment.' });
+    searches.set(req.ip, running);
+    reply.raw.on('close', () => { const n = searches.get(req.ip)! - 1; if (n) searches.set(req.ip, n); else searches.delete(req.ip); });
     const kind = (['character', 'battlefield', 'card'] as const).find((k) => k === req.query.kind) ?? null;
     return cards.search(game, String(req.query.q ?? '').slice(0, 100), kind, parseColors(game, req.query.colors), () => reply.raw.destroyed);
   });
 
-  app.post('/api/upload', async (req, reply) => {
-    const check = checkPin(req.ip, req.headers['x-pin']);
+  /** Runs before the body is read. No PIN at all is not a guess: any website can make a browser send that. */
+  const needsPin = async (req: FastifyRequest, reply: FastifyReply) => {
+    const pin = req.headers['x-pin'];
+    const check = pin === undefined ? 'wrong' : checkPin(req.ip, pin);
     if (check !== 'ok') return reply.code(check === 'wrong' ? 401 : 429).send({ error: 'Invalid operator PIN.' });
+  };
+
+  app.post('/api/upload', { onRequest: needsPin }, async (req, reply) => {
     const file = await req.file();
     if (!file) return reply.code(400).send({ error: 'No file selected.' });
     const bytes = await file.toBuffer(); // usually throws 413 when over the limit
@@ -161,13 +213,9 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
   });
 
   type MotionRoute = { Params: { game: string; id: string } };
-  const motionPin = async (req: FastifyRequest, reply: FastifyReply) => {
-    const check = checkPin(req.ip, req.headers['x-pin']);
-    if (check !== 'ok') return reply.code(check === 'wrong' ? 401 : 429).send({ error: 'Invalid operator PIN.' });
-  };
   const refuse = (reply: FastifyReply, err: unknown) => reply.code(400).send({ error: (err as Error).message });
-  app.get('/api/videos', { preHandler: motionPin }, async () => ({ folder: resolve(cards.videoDir), files: await cards.videos() }));
-  app.post<MotionRoute>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
+  app.get('/api/videos', { onRequest: needsPin }, async () => ({ folder: resolve(cards.videoDir), files: await cards.videos() }));
+  app.post<MotionRoute>('/api/motion/:game/:id', { onRequest: needsPin }, async (req, reply) => {
     const { game, id } = req.params;
     if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
     const file = await req.file({ limits: { fileSize: MAX_VIDEO_MB * 1024 * 1024 } });
@@ -176,7 +224,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     broadcast();
     return { ok: true };
   });
-  app.patch<MotionRoute & { Body: { file?: unknown; focus?: unknown } | null }>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
+  app.patch<MotionRoute & { Body: { file?: unknown; focus?: unknown } | null }>('/api/motion/:game/:id', { onRequest: needsPin }, async (req, reply) => {
     const { game, id } = req.params;
     const { file, focus } = req.body ?? {};
     if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
@@ -185,7 +233,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     broadcast();
     return { ok: true };
   });
-  app.delete<MotionRoute>('/api/motion/:game/:id', { preHandler: motionPin }, async (req, reply) => {
+  app.delete<MotionRoute>('/api/motion/:game/:id', { onRequest: needsPin }, async (req, reply) => {
     const { game, id } = req.params;
     if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
     await cards.removeMotion(game, id);
@@ -193,17 +241,24 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     return { ok: true };
   });
 
+  app.post<{ Body: { game?: unknown; names?: unknown } | null }>('/api/decks', { onRequest: needsPin, bodyLimit: 128 * 1024 }, async (req, reply) => {
+    const { game, names } = req.body ?? {};
+    if (!isGame(game)) return reply.code(404).send({ error: 'Unknown game.' });
+    if (!Array.isArray(names) || !names.length || names.length > MAX_NAMES || !names.every((n) => typeof n === 'string' && n.length <= 300)) return reply.code(400).send({ error: `Send 1 to ${MAX_NAMES} deck names.` });
+    return cards.decks(game, names);
+  });
+
   /** OBS problems are for the operator to read; anything else is a fault in the app. */
   const obsFailed = (reply: FastifyReply, err: unknown) => {
     if (!(err instanceof ObsError)) throw err;
     return reply.code(err.why === 'step' ? 502 : 503).send({ error: err.message });
   };
-  app.get('/api/obs', { preHandler: motionPin }, () => obs.fresh());
-  app.post('/api/obs/cameras', { preHandler: motionPin }, async (req, reply) => {
+  app.get('/api/obs', { onRequest: needsPin }, () => obs.fresh());
+  app.post('/api/obs/cameras', { onRequest: needsPin }, async (req, reply) => {
     const error = await obs.choose(req.body);
     return error ? reply.code(400).send({ error }) : obs.status;
   });
-  app.post<{ Body: { moved?: unknown } | null }>('/api/obs/send', { preHandler: motionPin }, async (req, reply) => {
+  app.post<{ Body: { moved?: unknown } | null }>('/api/obs/send', { onRequest: needsPin }, async (req, reply) => {
     const moved = req.body?.moved;
     if (moved !== 'ask' && moved !== 'keep' && moved !== 'replace') return reply.code(400).send({ error: 'Invalid answer about moved items.' });
     try {
@@ -211,7 +266,7 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       return 'moved' in result ? reply.code(409).send(result) : result.status;
     } catch (err) { return obsFailed(reply, err); }
   });
-  app.post<{ Body: { scene?: unknown } | null }>('/api/obs/scene', { preHandler: motionPin }, async (req, reply) => {
+  app.post<{ Body: { scene?: unknown } | null }>('/api/obs/scene', { onRequest: needsPin }, async (req, reply) => {
     const scene = req.body?.scene;
     if (typeof scene !== 'string' || !Object.hasOwn(SCENES, scene)) return reply.code(400).send({ error: 'Unknown scene.' });
     try { return await obs.showScene(scene as SceneId); } catch (err) { return obsFailed(reply, err); }
@@ -224,7 +279,8 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
     const { game, id } = req.params;
     const icon = isGame(game) && COLORS[game].some((c) => c.id === id) ? cards.icon(game, id) : null;
     if (!icon) return reply.code(404).send({ error: 'No logo yet.' });
-    return reply.header('Cache-Control', 'no-cache').sendFile(icon.file, icon.dir);
+    // Some are SVG files from other sites, which could hold a script.
+    return reply.header('Cache-Control', 'no-cache').header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox").sendFile(icon.file, icon.dir);
   });
   app.get<{ Params: { game: string } }>('/img/back/:game', async (req, reply) => {
     const back = isGame(req.params.game) ? cards.back(req.params.game) : null;
