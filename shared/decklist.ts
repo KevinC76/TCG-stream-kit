@@ -3,7 +3,7 @@ import type { Entrant } from './bracket.ts';
 import { COLORS } from './colors.ts';
 import type { GameId } from './game.ts';
 import { DECK_WORD } from './metagame.ts';
-import { readPasted } from './sheet.ts';
+import { MAX_CELLS, readPasted, tooManyCells } from './sheet.ts';
 
 /** Column numbers count from 0. deck2: the second ink column of Lorcana. */
 export interface Columns { header: boolean; deck: number | null; deck2: number | null; count: number | null; player: number | null; place: number | null }
@@ -114,12 +114,19 @@ function body(rows: string[][], columns: Columns, need: (number | null)[]) {
  * A CSV with commas, opened and saved by an Excel that expects semicolons, has every row in one cell.
  * They are only split when that gives a heading with two known words, because names of decks have commas too.
  */
-export function unwrap(rows: string[][]): string[][] {
+export function unwrap(rows: string[][], budget = { cells: MAX_CELLS }): string[][] {
   if (rows.filter((r) => filled(r) > 1).length > 1) return rows;
-  const split = rows.map((row) => { const cell = row.find((c) => c.trim()); return filled(row) === 1 && /[,;\t]/.test(cell!) ? readPasted(cell!).rows[0] ?? row : row; });
-  const table = split.filter((r) => filled(r) > 1);
-  if (!table.length || table[0].filter((c) => roleOf(c)).length < 2) return rows;
-  return table.length >= rows.filter(filled).length * 0.8 ? split : rows;
+  const split: string[][] = [];
+  let parts = 0;
+  for (const row of rows) {
+    const cell = row.find((c) => c.trim());
+    const cells = filled(row) === 1 && /[,;\t]/.test(cell!) ? readPasted(cell!).rows[0] ?? row : row;
+    // One small cell can hold hundreds of others, so a small file could fill the memory.
+    if ((budget.cells -= cells.length) < 0) { if (parts) throw tooManyCells(); return rows; }
+    split.push(cells);
+    if (filled(cells) > 1 && !parts++ && cells.filter((c) => roleOf(c)).length < 2) return rows;
+  }
+  return parts && parts >= rows.filter(filled).length * 0.8 ? split : rows;
 }
 
 export function guessColumns(game: GameId, rows: string[][]): Columns {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { connect, type AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
 import { Cards } from '../server/cards.ts';
+import { nodeProblem } from '../server/node-version.ts';
 import { Store, loadPin } from '../server/store.ts';
 
 const PIN = '123456';
@@ -486,4 +487,57 @@ test('a closed server lets go of connections that a browser opened but never use
   const end = await Promise.race([gone, new Promise((r) => setTimeout(() => r('still open'), 2000))]);
   spare.destroy();
   assert.equal(end, 'gone');
+});
+
+test('many phones that tap at once do not flood every page with messages', async (t) => {
+  const { host } = await start(t);
+  const [page, ...phones] = await Promise.all(Array.from({ length: 21 }, () => client(host)));
+  let seen = 0;
+  page.ws.addEventListener('message', (e) => { if (JSON.parse(e.data).type === 'state') seen++; });
+  const from = Date.now();
+  for (let i = 0; i < 40; i++) { for (const p of phones) p.send(score(1)); await new Promise((r) => setTimeout(r, 10)); }
+  await page.until((m) => m.state?.boards.riftbound.scores[0] === 800);
+  assert.ok(seen <= (Date.now() - from) / 50 + 2, `${seen} messages in ${Date.now() - from} ms`);
+  [page, ...phones].forEach((c) => c.close());
+});
+
+test('a request to nowhere is answered before its body is read', async (t) => {
+  const { host } = await start(t);
+  const socket = connect(Number(host.split(':')[1]), '127.0.0.1');
+  t.after(() => socket.destroy());
+  socket.on('error', () => {});
+  const answer = new Promise<string>((r) => { socket.once('data', (d) => r(d.toString())); setTimeout(() => r('no answer'), 2000).unref(); });
+  socket.write(`POST /nope HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\nContent-Length: 1000000\r\n\r\n"unfinished`);
+  assert.match(await answer, /^HTTP\/1\.1 404 /);
+});
+
+test('searches: a phone may do many, not endlessly, and another website may do none', async (t) => {
+  const { app } = await start(t);
+  const search = async (remoteAddress: string, headers = {}) => (await app.inject({ url: '/api/cards/fab?q=a', remoteAddress, headers: { host: 'localhost', ...headers } })).statusCode;
+  const codes: number[] = [];
+  for (let i = 0; i < 60; i++) codes.push(await search('192.168.1.50'));
+  const passed = codes.filter((c) => c === 200).length;
+  assert.ok(passed >= 20 && passed < 50, `${passed} of 60 passed`);
+  assert.deepEqual([codes.at(-1), await search('192.168.1.51'), await search('127.0.0.1')], [429, 200, 200]);
+  assert.deepEqual([await search('127.0.0.1', { 'sec-fetch-site': 'cross-site' }), await search('127.0.0.1', { 'sec-fetch-site': 'same-origin' })], [403, 200]);
+});
+
+test('an operator message with a strange card id does not stop the server', async (t) => {
+  const { host } = await start(t);
+  const op = await client(host);
+  op.send({ type: 'auth', pin: PIN });
+  await op.until((m) => m.type === 'auth');
+  for (const id of [{ toString: 1 }, null, 5, ['x']]) for (const type of ['spotlight', 'setCard']) op.send({ type: 'action', action: { type, slot: 'characters', seat: 0, index: 0, card: { id, name: 'x', kind: 'card', image: null } } });
+  op.send(score(1));
+  await op.until((m) => m.state?.boards.riftbound.scores[0] === 1);
+  op.close();
+});
+
+test('versions of Node.js with a known hole are refused or named', () => {
+  const answer = (v: string) => { const p = nodeProblem(v); return p ? (p.stop ? 'stop' : 'warn') : 'ok'; };
+  for (const [versions, want] of [
+    [['22.24.0', '22.25.1', '24.24.0', '26.15.1', '26.16.0', '27.0.0', '28.1.0'], 'ok'],
+    [['22.18.0', '22.23.5', '23.11.1', '24.23.0', '25.9.0'], 'warn'],
+    [['26.0.0', '26.9.9', '26.12.1', '26.15.0'], 'stop'],
+  ] as const) for (const v of versions) assert.equal(answer(v), want, v);
 });

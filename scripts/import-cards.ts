@@ -9,24 +9,26 @@ const dataDir = process.env.OVERLAY_DATA ?? join(import.meta.dirname, '..', 'dat
 const out = join(dataDir, 'cards');
 mkdirSync(out, { recursive: true });
 
-async function get(url: string) {
-  const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(90_000) });
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return res;
+/** The largest list is about 30 MB. A source that never stops must not fill the memory. */
+const MAX_BYTES = 200 * 1024 * 1024;
+async function read(url: string, res: Response, onPart?: () => void) {
+  if (!res.ok || !res.body) throw new Error(`${url}: ${res.status}`);
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of res.body) { if ((size += part.length) > MAX_BYTES) throw new Error(`${url}: too large`); parts.push(part); onPart?.(); }
+  return Buffer.concat(parts);
 }
-const json = async (url: string): Promise<any> => (await get(url)).json();
+const get = async (url: string) => read(url, await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(90_000) }));
+const json = async (url: string): Promise<any> => JSON.parse((await get(url)).toString('utf8'));
 
 /** Large sources can be very slow: wait while data keeps flowing, stop after 30 silent seconds. */
 async function text(url: string) {
   const stop = new AbortController();
   let idle = setTimeout(() => stop.abort(), 30_000);
   const res = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.any([stop.signal, AbortSignal.timeout(480_000)]) });
-  if (!res.ok || !res.body) throw new Error(`${url}: ${res.status}`);
-  const parts: Uint8Array[] = [];
   try {
-    for await (const part of res.body) { parts.push(part); clearTimeout(idle); idle = setTimeout(() => stop.abort(), 30_000); }
+    return (await read(url, res, () => { clearTimeout(idle); idle = setTimeout(() => stop.abort(), 30_000); })).toString('utf8');
   } finally { clearTimeout(idle); }
-  return Buffer.concat(parts).toString('utf8');
 }
 
 interface RbRow { code: string; name: string; type: string; set: string; image: string; artist?: string; rank: number; colors: string[] }
@@ -46,7 +48,7 @@ async function officialGallery(): Promise<RbRow[]> {
     const type = c.cardType?.type?.[0]?.label ?? 'Card';
     const champion = type === 'Legend' ? c.tags?.tags?.at(-1) : null;
     const domains: any[] = c.domain?.values ?? [];
-    for (const d of domains) if (d.icon?.url) riftboundIcons[d.id] = d.icon.url;
+    for (const d of domains) if (d.icon?.url && /^[a-z]+$/.test(d.id)) riftboundIcons[d.id] = d.icon.url;
     const [number, total] = c.publicCode.split('-')[1].split('/');
     return [{
       code: c.publicCode.toLowerCase().replace('/', '-'), name: champion ? `${champion} - ${c.name}` : c.name, type,
@@ -159,7 +161,7 @@ function* tarJson(tar: Buffer): Generator<[string, any]> {
 
 /** Every English card in one small download, newest sets first. */
 async function pokemon(): Promise<CatalogCard[]> {
-  const tar = gunzipSync(Buffer.from(await (await get('https://codeload.github.com/PokemonTCG/pokemon-tcg-data/tar.gz/HEAD')).arrayBuffer()));
+  const tar = gunzipSync(await get('https://codeload.github.com/PokemonTCG/pokemon-tcg-data/tar.gz/HEAD'), { maxOutputLength: 4 * MAX_BYTES });
   const files = new Map(tarJson(tar));
   const sets: any[] = [...files.get('sets/en.json')].sort((a, b) => b.releaseDate.localeCompare(a.releaseDate));
   return sets.flatMap((set) => (files.get(`cards/en/${set.id}.json`) ?? []).map((c: any): CatalogCard => ({
@@ -293,7 +295,7 @@ async function icons(game: string, urls: Record<string, string>) {
   mkdirSync(join(dataDir, 'icons'), { recursive: true });
   await Promise.all(Object.entries(urls).map(async ([id, url]) => {
     try {
-      const bytes = Buffer.from(await (await get(url)).arrayBuffer());
+      const bytes = await get(url);
       const ext = sniff(bytes) ?? (bytes.toString('utf8', 0, 300).includes('<svg') ? 'svg' : null);
       if (!ext) throw new Error('not an image');
       writeFileSync(join(dataDir, 'icons', `${game}-${id}.${ext}`), bytes);
@@ -305,7 +307,7 @@ async function backs() {
   mkdirSync(join(dataDir, 'backs'), { recursive: true });
   await Promise.all(Object.entries(BACKS).map(async ([game, url]) => {
     try {
-      const bytes = Buffer.from(await (await get(url)).arrayBuffer());
+      const bytes = await get(url);
       const ext = sniff(bytes);
       if (!ext) throw new Error('not an image');
       writeFileSync(join(dataDir, 'backs', `${game}.${ext}`), bytes);

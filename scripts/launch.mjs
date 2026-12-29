@@ -11,6 +11,9 @@ if (major < 22 || (major === 22 && minor < 18)) {
   process.exit(1);
 }
 const stop = (message) => { console.error(`\n${message}`); process.exit(1); };
+const { nodeProblem } = await import('../server/node-version.ts');
+const problem = nodeProblem(process.versions.node);
+if (problem?.stop) stop(problem.text);
 const run = (cmd) => execSync(cmd, { stdio: 'inherit' });
 
 // Reinstall only when the dependency list changes, for example after getting a new version.
@@ -26,7 +29,8 @@ if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== lock) {
   try {
     rmSync(old, { recursive: true, force: true });
     if (existsSync('node_modules')) renameSync('node_modules', old);
-    run('npm ci --omit=dev --no-audit --no-fund');
+    // Nothing here needs an install script, and those are how a hijacked package would start.
+    run('npm ci --omit=dev --ignore-scripts --no-audit --no-fund --no-update-notifier');
     writeFileSync(stamp, lock);
     rmSync(old, { recursive: true, force: true });
   } catch {
@@ -35,7 +39,7 @@ if (!existsSync(stamp) || readFileSync(stamp, 'utf8') !== lock) {
     console.warn('The update could not be downloaded. Using the existing components; try again when you are online.');
   }
 }
-try { run('npm run --silent build -- --logLevel warn'); } catch {
+try { run('npm run --silent --no-update-notifier build -- --logLevel warn'); } catch {
   if (!existsSync(join('dist', 'index.html'))) stop('The app pages could not be built. Connect the laptop to the internet, then open this file again.');
   console.warn('The latest pages could not be built. Using the previous ones.');
 }
@@ -45,7 +49,7 @@ const versions = readJson(join('data', 'cards', 'versions.json'), {});
 const stale = CATALOGS.filter((g) => versions[g] !== IMPORT_VERSION);
 if (stale.length) {
   console.log(`Downloading card data: ${stale.join(', ')} (can take a few minutes)...`);
-  try { run(`npm run --silent cards -- --images ${stale.join(' ')}`); } catch { console.warn('Some card data could not be downloaded. Scoring still works; try again later with: npm run cards -- --images'); }
+  try { run(`npm run --silent --no-update-notifier cards -- --images ${stale.join(' ')}`); } catch { console.warn('Some card data could not be downloaded. Scoring still works; try again later with: npm run cards -- --images'); }
 }
 const port = Number(process.env.PORT ?? 3000);
 await import('../server/index.ts');

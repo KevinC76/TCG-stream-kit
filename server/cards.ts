@@ -20,12 +20,15 @@ const BY_DETAIL: GameId[] = ['duel-masters', 'pokemon', 'one-piece', 'gundam', '
 export const USER_AGENT = 'tcg-stream-kit/0.1';
 const HEADERS = { 'User-Agent': USER_AGENT, Accept: 'application/json;q=0.9,*/*;q=0.8' };
 /** The server only downloads images from each dataset's official hosts. */
-const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^storage\.googleapis\.com$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/, /^marvel-tcg\.janime\.cn$/, /^cards\.lorcast\.io$/, /^images\.ygoprodeck\.com$/];
+const IMAGE_HOSTS = [/^cmsassets\.rgpub\.io$/, /^legendstory-production-s3-public\.s3\.amazonaws\.com$/, /^[\w-]+\.scryfall\.io$/, /^static\.wikia\.nocookie\.net$/, /^images\.pokemontcg\.io$/, /^images\.scrydex\.com$/, /^en\.onepiece-cardgame\.com$/, /^optcgapi\.com$/, /^img\.deckodex\.com$/, /^marvel-tcg\.janime\.cn$/, /^cards\.lorcast\.io$/, /^images\.ygoprodeck\.com$/];
 /** YGOPRODeck forbids hotlinking and blocks heavy use (20 requests per second): browsers never go there, and downloads start 100 ms apart. */
 const OWN_COPY = 'images.ygoprodeck.com';
+/** Anybody can own a folder on storage.googleapis.com, so only this one counts. */
+const isImageSource = (url: URL) => url.protocol === 'https:' && (IMAGE_HOSTS.some((h) => h.test(url.hostname)) || (url.hostname === 'storage.googleapis.com' && url.pathname.startsWith('/fabmaster/')));
 const OWN_COPY_GAP = 100;
 /** Waiting downloads of one kind. Above this the oldest is given up: it belongs to a search nobody looks at any more. */
 const OWN_COPY_WAITING = 120;
+const BY_NAME = new Intl.Collator();
 /** Downloads from the other sources at the same time. */
 const DOWNLOADS = 6;
 const MAX_WAITING = 240;
@@ -69,7 +72,8 @@ export class Cards {
     this.videoDir = join(dir, 'videos');
     rmSync(join(dir, 'tmp'), { recursive: true, force: true }); // leftovers of interrupted uploads
     for (const d of ['cards', 'cache', 'uploads', 'legends', 'backs', 'icons', 'videos', 'tmp']) mkdirSync(join(dir, d), { recursive: true });
-    for (const game of CATALOGS) this.catalogs.set(game, readJson(join(dir, 'cards', `${game}.json`), []));
+    // Sorted once here, because thousands of names are too many to sort for every search.
+    for (const game of CATALOGS) this.catalogs.set(game, readJson<CatalogCard[]>(join(dir, 'cards', `${game}.json`), []).sort((a, b) => BY_NAME.compare(a.name, b.name)));
     this.uploads = readJson(join(dir, 'uploads', 'index.json'), []);
     this.motions = readJson(join(this.videoDir, 'heroes.json'), []);
     for (const c of readJson<CatalogCard[]>(join(dir, 'cache', 'mtg.json'), [])) this.remote.set(c.id, c);
@@ -104,7 +108,7 @@ export class Cards {
     if (game === 'mtg') return [...custom, ...(q.length < 2 && !colors.length ? [] : await this.scryfall([query.trim(), kind === 'character' && '(is:commander or t:planeswalker)', colors.length && (colors[0] === 'c' ? 'c:c' : `c>=${colors.join('')}`)].filter(Boolean).join(' '), fold(query.trim()), colors, gone)).map((c) => this.toRef(game, c))];
     const words = [...new Set(q.split(/\s+/).filter(Boolean))].slice(0, MAX_WORDS);
     const hits = (this.catalogs.get(game) ?? []).filter((c) => (!kind || c.kind === kind) && colors.every((id) => c.colors?.includes(id)) && (!words.length || words.every((w) => this.folded(c)[detail ? 1 : 0].includes(w))));
-    hits.sort((a, b) => Number(this.folded(b)[0].startsWith(q)) - Number(this.folded(a)[0].startsWith(q)) || a.name.localeCompare(b.name));
+    if (q) hits.sort((a, b) => Number(this.folded(b)[0].startsWith(q)) - Number(this.folded(a)[0].startsWith(q)));
     return [...custom, ...hits.slice(0, kind && kind !== 'card' ? 200 : 60).map((c) => this.toRef(game, c))];
   }
 
@@ -184,7 +188,8 @@ export class Cards {
     const source = this.find(game, id)?.source;
     const file = this.cached(this.fileName(game, id, source, true));
     if (file) return { file };
-    if (!source || !URL.canParse(source)) return null;
+    // A list from outside must not send the browser to any address it likes.
+    if (!source || !URL.canParse(source) || !isImageSource(new URL(source))) return null;
     void this.image(game, id, true);
     if (NO_HOTLINK.includes(new URL(source).hostname)) return { url: `/img/card/${game}/${encodeURIComponent(id + SMALL)}` };
     return { url: smallSource(source) };
@@ -286,7 +291,7 @@ export class Cards {
 
   private async fetchImage(source: string, name: string) {
     const url = new URL(source);
-    if (url.protocol !== 'https:' || !IMAGE_HOSTS.some((h) => h.test(url.hostname))) throw new Error(`host not allowed: ${url.hostname}`);
+    if (!isImageSource(url)) throw new Error(`host not allowed: ${url.hostname}`);
     if (url.hostname === 'cmsassets.rgpub.io') { if (!url.searchParams.has('w')) url.searchParams.set('w', '744'); url.searchParams.set('fm', 'webp'); }
     if (url.hostname === 'static.wikia.nocookie.net' && !url.pathname.includes('/revision/')) url.pathname += '/revision/latest/scale-to-width-down/744';
     const own = url.hostname === OWN_COPY;

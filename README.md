@@ -14,12 +14,12 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 
 ### Part 1. Install two free programs
 
-1. **Node.js** runs the scoreboard. Open [nodejs.org](https://nodejs.org), download the **LTS** version, open the file and keep clicking **Next** or **Continue** until it is finished.
-2. **OBS Studio** sends the video. Open [obsproject.com](https://obsproject.com), download it for your computer and install it the same way.
+1. **Node.js** runs the scoreboard. Open [nodejs.org](https://nodejs.org), download the **LTS** version, open the file and keep clicking **Next** or **Continue** until it is finished. Do this too if Node.js is already on the computer: versions 26.0 to 26.15.0 have a security hole, and the scoreboard refuses to start on them.
+2. **OBS Studio** sends the video. Open [obsproject.com](https://obsproject.com), download it for your computer and install it the same way. Use version 33.0 or newer: older ones show web pages with a browser from 2024 that has known holes.
 
 ### Part 2. Download and start the scoreboard
 
-1. At the top of this page, click the green **Code** button, then **Download ZIP**.
+1. At the top of this page, click the green **Code** button, then **Download ZIP**. Only download it here, from `github.com/KevinC76/TCG-stream-kit`: a copy from a chat or another site could have been changed.
 2. Extract the ZIP. On Windows, right-click it and choose **Extract All**. On a Mac, double-click it.
 3. Open the extracted folder and double-click:
    - Windows: **Start (Windows).bat**
@@ -34,6 +34,7 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 *The operator page. Here you choose the game, names, cards and logos.*
 
 > **Is your computer blocking the file?**
+> Only go on if the file came from `github.com/KevinC76/TCG-stream-kit`.
 > - Windows: click **More info**, then **Run anyway**. If Windows asks about network access for Node.js, click **Allow**.
 > - Mac: open **System Settings** > **Privacy & Security**, scroll down and click **Open Anyway**.
 
@@ -185,7 +186,7 @@ The server uses about 100 MB of RAM and almost no CPU while the score is idle. O
 ## Legends without a background (optional)
 
 ```bash
-uv run --python 3.12 --with "rembg[cpu]" scripts/cutout-legends.py
+uv run --python 3.12 --exclude-newer 2026-12-28 --with "rembg[cpu]==2.0.98" scripts/cutout-legends.py
 ```
 
 This needs [uv](https://docs.astral.sh/uv/), about 10 minutes and a reasonably powerful computer. For the store laptop, run it on another computer and copy the `data/legends` folder. Without this step the overlay shows the normal legend card. Replace any untidy result with **Replace image** on the operator page.
@@ -204,7 +205,7 @@ The card library is not included in this repo; each user downloads it from the o
 
 What each address shows is in [docs/pages.md](docs/pages.md).
 
-From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.18 or newer. `npm run obs` sets up OBS.
+From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.24, 24.24, 26.15.1 or newer. `npm run obs` sets up OBS.
 
 - `/control`: operator page (PIN).
 - `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`, `/score/hero-rush`, `/score/lorcana`, `/score/yugioh`: score on phones, no sign-in.

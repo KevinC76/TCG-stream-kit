@@ -1,8 +1,13 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApp, lanAddresses } from './app.ts';
+import { nodeProblem } from './node-version.ts';
 import { obsTarget } from './obs.ts';
 import { loadPin } from './store.ts';
+
+const problem = nodeProblem(process.versions.node);
+if (problem) console.warn(`\n${problem.text}`);
+if (problem?.stop) process.exit(1);
 
 const root = join(import.meta.dirname, '..');
 const dataDir = process.env.OVERLAY_DATA ?? join(root, 'data');

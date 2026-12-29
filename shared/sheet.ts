@@ -36,7 +36,7 @@ function tidy(rows: string[][], budget = { cells: MAX_CELLS }): string[][] {
   if (clean.length > MAX_ROWS) throw new SheetError(`The table has more than ${MAX_ROWS} rows. ${COPY}`);
   return clean;
 }
-const tooManyCells = () => new SheetError(`The table has more than ${MAX_CELLS} cells. Empty cells with a format count too. ${COPY}`);
+export const tooManyCells = () => new SheetError(`The table has more than ${MAX_CELLS} cells. Empty cells with a format count too. ${COPY}`);
 
 // ---------- text ----------
 

@@ -182,8 +182,8 @@ export async function inspect(call: Call): Promise<Snapshot> {
 export async function adopt(call: Call, snap: Snapshot): Promise<Snapshot> {
   if (snap.inputs.has(SOURCES.overlay)) return snap;
   const names = [...new Set((snap.scenes.get(SCENES.match.obs) ?? []).map((i) => i.sourceName as string))].filter((n) => !(n in PATHS) && snap.inputs.get(n)?.startsWith('browser_source'));
-  const urls = await Promise.all(names.map(async (inputName) => (await call('GetInputSettings', { inputName })).inputSettings.url));
-  const found = names.filter((_, i) => !urls[i] || /^https:\/\/obsproject\.com\b/.test(urls[i]));
+  const pages = await Promise.all(names.map(async (inputName) => (await call('GetInputSettings', { inputName })).inputSettings));
+  const found = names.filter((_, i) => !pages[i].is_local_file && (!pages[i].url || /^https:\/\/obsproject\.com(\/|$)/.test(pages[i].url)));
   if (found.length !== 1) return snap;
   await call('SetInputName', { inputName: found[0], newInputName: SOURCES.overlay });
   return inspect(call);

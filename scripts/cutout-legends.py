@@ -1,6 +1,6 @@
 """Removes the background from Riftbound legend artwork. Finished legends are skipped.
 
-    uv run --python 3.12 --with "rembg[cpu]" scripts/cutout-legends.py [--force]
+    uv run --python 3.12 --exclude-newer 2026-12-28 --with "rembg[cpu]==2.0.98" scripts/cutout-legends.py [--force]
 
 Run `npm run cards -- --images` first. The first model download is about 214 MB.
 """
