@@ -1,0 +1,23 @@
+/* Round timer */
+.clock { display: inline-flex; align-items: center; justify-content: center; gap: .3em; font: 700 1em/1 var(--cond); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.clock b { text-transform: uppercase; }
+.clock.over { padding: .08em .3em; border-radius: 6px; background: #b3261e; color: #fff; }
+
+.ov-mid .clock { font-size: 46px; }
+.wt-timed { display: flex; align-items: center; justify-content: center; gap: 40px; }
+.wt-timed .clock { padding: 0 .2em; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 92px; line-height: 1.05; }
+.wt-timed .clock.over { background: #b3261e; color: #fff; }
+
+.score-status { display: flex; align-items: center; justify-content: center; gap: 4px 14px; }
+.score-status .clock { font-size: 1.375rem; }
+
+.switch { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; cursor: pointer; }
+.switch input[type='checkbox'] { -webkit-appearance: none; appearance: none; flex: none; width: 52px; min-height: 0; height: 30px; padding: 3px; border-radius: 15px; background: var(--ink); cursor: pointer; }
+.switch input::before { content: ''; display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--dim); transition: transform .15s; }
+.switch input:checked { background: var(--accent); border-color: var(--accent); }
+.switch input:checked::before { background: var(--on-accent); transform: translateX(22px); }
+.timer-set { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+.timer-set .clock { min-width: 190px; font-size: 4rem; }
+.timer-set .row { flex: 2 1 320px; }
+.timer-set .field { flex: 1 1 180px; }
+@media (max-width: 560px) { .timer-set .row .btn { flex-basis: 40%; } }

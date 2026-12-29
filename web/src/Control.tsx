@@ -5,6 +5,7 @@ import { Credit } from './Credit.tsx';
 import { Gallery } from './control/Gallery.tsx';
 import { MatchPanel } from './control/MatchPanel.tsx';
 import { PlayerPanel } from './control/PlayerPanel.tsx';
+import { TimerPanel } from './control/TimerPanel.tsx';
 import { WaitingPanel } from './control/WaitingPanel.tsx';
 import { Confirm, Login, type Ask } from './control/dialogs.tsx';
 import type { Pick } from './control/fields.tsx';
@@ -62,6 +63,7 @@ export function Control() {
           <nav aria-label="Jump to section">
             {Array.from({ length: sides }, (_, side) => <a key={side} href={`#p${side + 1}`} aria-label={`P${side + 1}, ${format.team ? 'team' : 'player'} ${side + 1}`}>P{side + 1}</a>)}
             <a href="#match" aria-label="Match settings">Match</a>
+            <a href="#timer" aria-label="Round timer">Timer</a>
             <a href="#waiting" aria-label="Waiting screen">Waiting</a>
             <a href="#cards" onClick={focusSearch} aria-label="Card spotlight">Cards</a>
           </nav>
@@ -75,6 +77,7 @@ export function Control() {
           <MatchPanel m={m} s={s} ask={setAsk} />
         </div>
         <p className="hint">Win game: +1 game win and the score resets. Win round: +1 round win and game wins go back to 0. You can type directly into any number.</p>
+        <TimerPanel m={m} timer={s.timer} />
         <WaitingPanel m={m} s={s} pick={setPicking} />
         <section className="panel" id="cards">
           <div className="spot-head">

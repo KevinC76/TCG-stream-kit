@@ -163,6 +163,36 @@ Always shows the waiting screen, whether or not it is on in the overlay. Use it 
 
 It shows the event, headline, round and format at the top; each player's hero, name, round wins and game wins below; and your logos at the bottom. All of it comes from the operator page. With 3 or 4 players the screen is split into columns.
 
+## Round timer
+
+Set on the operator page, under **Timer** in the top bar. The time shows in the middle of the overlay, next to the headline on the waiting screen, and small on the players' phones.
+
+| Control | What it does |
+| --- | --- |
+| **Use timer** | Off hides the timer on every screen and leaves no empty space. It also pauses the clock. |
+| **Start**, **Pause** | Runs or stops the clock. |
+| **Reset** | Stops the clock and puts back the full length. |
+| **−1 min**, **+1 min** | Changes the time left, also while the clock runs. |
+| **Length in minutes** | 1 to 240. A new length also resets the clock. |
+
+- At the end the clock shows **TIME 0:00** in red. The score and rounds do not change by themselves.
+- **Undo** does not change the clock.
+- The computer that runs the scoreboard keeps the time, so a phone with a wrong clock still shows the right time. The clock also keeps counting while the scoreboard restarts.
+
+## Yu-Gi-Oh! number pad
+
+`/score/yugioh` has a number pad for each player instead of + and −.
+
+1. Type an amount, such as `1`, `2`, `00`. The buttons **100**, **500** and **1000** add to the amount.
+2. Tap **−** or **+**. The whole amount is taken off or added at once.
+
+- **Half** halves the player's Life Points right away. With an odd total, what is left is rounded up: 2501 becomes 1251.
+- **⌫** deletes the last digit.
+- **Turn** turns one player's side around, for a phone that lies between two players. Each phone has its own setting.
+- With 3 or 4 players, scroll to reach every pad.
+
+On the operator page, the Yu-Gi-Oh! player panels have −1000, −500, −100, +100, +500 and +1000. You can also type the total.
+
 ## Which page do I need?
 
 | I want to… | Go to |

@@ -9,6 +9,8 @@ import './styles/score.css';
 import './styles/control.css';
 import './styles/overlay.css';
 import './styles/waiting.css';
+import './styles/timer.css';
+import './styles/keypad.css';
 import { isGame } from '../../shared/game.ts';
 import { Overlay } from './Overlay.tsx';
 import { Waiting } from './Waiting.tsx';
