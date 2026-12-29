@@ -52,7 +52,8 @@ export interface Scenes {
 export type SceneAction =
   | { type: 'pickLayout'; layout: Layout }
   /** Puts the picked layout on the stream. The server also does this after Send to OBS. */
-  | { type: 'applyLayout' }
+  /** Send names what it sent, because another operator may have picked something else meanwhile. */
+  | { type: 'applyLayout'; layout?: Layout; casterCameras?: 1 | 2 }
   | { type: 'show'; part: keyof Show; on: boolean }
   | { type: 'caster'; index: 0 | 1; field: keyof Caster; value: string }
   | { type: 'casterCameras'; count: 1 | 2 }
@@ -123,7 +124,11 @@ export function cleanBackground(v: any, localUrl: (u: unknown) => string | null)
 export function reduceScenes(s: Scenes, a: SceneAction, localUrl: (u: unknown) => string | null): Scenes {
   switch (a.type) {
     case 'pickLayout': return isOf(LAYOUTS, a.layout) && a.layout !== s.nextLayout ? { ...s, nextLayout: a.layout } : s;
-    case 'applyLayout': return s.layout === s.nextLayout ? s : { ...s, layout: s.nextLayout };
+    case 'applyLayout': {
+      const layout = isOf(LAYOUTS, a.layout) ? a.layout : s.nextLayout;
+      const casterCameras = a.casterCameras === 1 || a.casterCameras === 2 ? a.casterCameras : s.casterCameras;
+      return layout === s.layout && casterCameras === s.casterCameras ? s : { ...s, layout, casterCameras };
+    }
     case 'show': return isOf(s.show, a.part) && typeof a.on === 'boolean' && s.show[a.part] !== a.on ? { ...s, show: { ...s.show, [a.part]: a.on } } : s;
     case 'caster': {
       if ((a.index !== 0 && a.index !== 1) || (a.field !== 'name' && a.field !== 'handle') || typeof a.value !== 'string') return s;

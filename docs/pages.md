@@ -126,7 +126,7 @@ A layout moves the camera, so it goes on stream together with the camera when yo
 
 In **Full camera** and **Two sides** the spotlight card lies over the table, so it is only there while it is face up.
 
-**Show on stream** turns the timer, card, logos, round wins and event name on or off, at once. The rest closes the gap. In **Right column** with both the card and the logos off, the bars use the full width and the camera belongs in the middle, so press **Send to OBS** after that.
+**Show on stream** turns the timer, card, logos, round wins and event name on or off, at once. The rest closes the gap. In **Right column** with both the card and the logos off, the bars use the full width and the camera moves to the middle. With OBS connected that happens by itself, after the first **Send to OBS**.
 
 **Casters** sets the names and social handles for the [caster page](#casters). They show at once.
 

@@ -1,7 +1,7 @@
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -395,4 +395,126 @@ test('the real server and the real "Connect OBS" command follow OBS_PORT', async
   await wait('the server is connected', async () => (await status())?.connected);
   assert.deepEqual([(await status())!.unsent, (await status())!.chosen.table], [[], 'c920']);
   assert.ok(!(file.out() + server.out()).includes(PASSWORD));
+});
+
+const fourPlayers = (app: Awaited<ReturnType<typeof start>>) => { app.act({ type: 'setGame', game: 'mtg' }); app.act({ type: 'setFormat', format: 'commander' }); app.act({ type: 'setNumber', field: 'players', value: 4 }); };
+const hideColumn = (app: Awaited<ReturnType<typeof start>>) => { app.act({ type: 'show', part: 'card', on: false }); app.act({ type: 'show', part: 'logos', on: false }); };
+/** Long enough for everything that a change of state starts. */
+const settled = async (app: Awaited<ReturnType<typeof start>>) => { await app.api(''); await app.api(''); };
+
+test('an update alone changes nothing in OBS: no scene switch and no camera move before the first Send', async (t) => {
+  const obs = await fakeObs(t);
+  released(obs);
+  obs.fake.live = MATCH;
+  const app = await start(t, obs);
+  await app.online();
+  fourPlayers(app);
+  hideColumn(app);
+  await settled(app);
+  assert.deepEqual([obs.changes, obs.fake.live], [[], MATCH]);
+});
+
+test('an overlay placed by hand is asked about, also when its address has another port', async (t) => {
+  const obs = await fakeObs(t);
+  released(obs);
+  Object.assign(obs.inputs.get(SOURCES.overlay)!.settings, { url: 'http://localhost:3001/overlay', fps: 60 });
+  Object.assign(obs.item(MATCH, SOURCES.overlay).sceneItemTransform, { positionX: 200, boundsWidth: 900 });
+  const app = await start(t, obs);
+  await app.online();
+  const asked = await app.send('ask');
+  assert.deepEqual([asked.code, asked.body.moved, obs.changes], [409, [`"${SOURCES.overlay}" in "${MATCH}"`], []]);
+  assert.equal((await app.send('keep')).code, 200);
+  assert.deepEqual([obs.item(MATCH, SOURCES.overlay).sceneItemTransform.positionX, obs.inputs.get(SOURCES.overlay)!.settings.fps, obs.inputs.get(SOURCES.overlay)!.settings.url], [200, 60, 'http://localhost:0/overlay']);
+});
+
+test('a layout that another operator picks during a Send waits for its own Send', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  app.act({ type: 'pickLayout', layout: 'sides' });
+  obs.fake.fail = (type) => { if (type === 'SetSceneItemTransform') app.act({ type: 'pickLayout', layout: 'full' }); return false; };
+  const sent = await app.send('ask');
+  await settled(app);
+  assert.deepEqual([app.store.state.scenes.layout, app.store.state.scenes.nextLayout, obs.place(MATCH, SOURCES.camera)], ['sides', 'full', [320, 1280, 180, 720]]);
+  assert.ok(sent.body.unsent.includes('Layout: Full camera'));
+});
+
+test('the live scene stays when someone picked it in OBS', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  fourPlayers(app);
+  await settled(app);
+  const goTo = (sceneName: string) => { obs.fake.live = sceneName; obs.event('CurrentProgramSceneChanged', { sceneName }); };
+  goTo(MATCH);
+  hideColumn(app);
+  await settled(app);
+  assert.equal(obs.fake.live, MATCH);
+  // Left the match while a Send was running.
+  app.act({ type: 'pickLayout', layout: 'sides' });
+  obs.fake.fail = (type) => { if (type === 'SetSceneItemTransform') goTo('Scene'); return false; };
+  assert.equal((await app.send('ask')).code, 200);
+  assert.equal(obs.fake.live, 'Scene');
+});
+
+test('another scene collection during a Send: the rest of the Send is called off', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  app.act({ type: 'pickLayout', layout: 'sides' });
+  let changes = -1;
+  obs.fake.fail = (type) => {
+    if (type === 'SetSceneItemTransform' && changes < 0) { obs.event('CurrentSceneCollectionChanging'); obs.fake.fail = () => true; changes = obs.changes.length; return true; }
+    return false;
+  };
+  const r = await app.send('ask');
+  assert.ok(r.code >= 500);
+  assert.deepEqual([app.store.state.scenes.layout, obs.changes.length], ['right', changes]);
+  obs.fake.fail = () => false;
+  obs.event('CurrentSceneCollectionChanged');
+  assert.equal((await app.send('ask')).code, 200);
+  assert.equal(app.store.state.scenes.layout, 'sides');
+});
+
+test('obs.json: a damaged part is ignored, and a file that cannot be written does not split overlay and camera', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  const file = join(app.dir, 'obs.json');
+  const saved = JSON.parse(readFileSync(file, 'utf8'));
+  saved.placed[`${MATCH} > ${SOURCES.camera}`].kept = {};
+  writeFileSync(file, JSON.stringify(saved));
+  obs.item(MATCH, SOURCES.camera).sceneItemTransform.positionX = 99;
+  assert.equal((await app.send('ask')).code, 409);
+  assert.equal((await app.send('replace')).code, 200);
+
+  mkdirSync(`${file}.tmp`);
+  app.act({ type: 'pickLayout', layout: 'sides' });
+  assert.equal((await app.send('ask')).code, 200);
+  assert.deepEqual([app.store.state.scenes.layout, obs.place(MATCH, SOURCES.camera)[0]], ['sides', 320]);
+  app.store.undo();
+  await wait('camera back with the overlay', () => app.store.state.scenes.layout === 'right' && obs.place(MATCH, SOURCES.camera)[0] === 0);
+});
+
+test('one Send is one Undo step, and a caster camera hidden by hand stays hidden until the next Send', async (t) => {
+  const obs = await fakeObs(t);
+  const app = await start(t, obs);
+  await app.online();
+  await app.send('ask');
+  await app.api('/cameras', { table: 'c920', caster1: 'ft', caster2: 'c920' });
+  app.act({ type: 'pickLayout', layout: 'sides' });
+  await app.send('ask');
+  await settled(app);
+  obs.item(CASTER, SOURCES.caster1).sceneItemEnabled = false;
+  hideColumn(app);
+  await settled(app);
+  assert.equal(obs.item(CASTER, SOURCES.caster1).sceneItemEnabled, false);
+  app.store.undo(); app.store.undo();
+  assert.deepEqual([app.store.state.scenes.layout, app.store.state.scenes.casterCameras], ['sides', 2]);
+  app.store.undo();
+  assert.deepEqual([app.store.state.scenes.layout, app.store.state.scenes.casterCameras], ['right', 1]);
 });
