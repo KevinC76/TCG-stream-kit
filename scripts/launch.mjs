@@ -11,6 +11,9 @@ if (major < 22 || (major === 22 && minor < 18)) {
   process.exit(1);
 }
 const stop = (message) => { console.error(`\n${message}`); process.exit(1); };
+const { nodeProblem } = await import('../server/node-version.ts');
+const problem = nodeProblem(process.versions.node);
+if (problem?.stop) stop(problem.text);
 const run = (cmd) => execSync(cmd, { stdio: 'inherit' });
 
 // Reinstall only when the dependency list changes, for example after getting a new version.

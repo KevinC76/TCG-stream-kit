@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { connect, type AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
 import { Cards } from '../server/cards.ts';
+import { nodeProblem } from '../server/node-version.ts';
 import { Store, loadPin } from '../server/store.ts';
 
 const PIN = '123456';
@@ -530,4 +531,13 @@ test('an operator message with a strange card id does not stop the server', asyn
   op.send(score(1));
   await op.until((m) => m.state?.boards.riftbound.scores[0] === 1);
   op.close();
+});
+
+test('versions of Node.js with a known hole are refused or named', () => {
+  const answer = (v: string) => { const p = nodeProblem(v); return p ? (p.stop ? 'stop' : 'warn') : 'ok'; };
+  for (const [versions, want] of [
+    [['22.24.0', '22.25.1', '24.24.0', '26.15.1', '26.16.0', '27.0.0', '28.1.0'], 'ok'],
+    [['22.18.0', '22.23.5', '23.11.1', '24.23.0', '25.9.0'], 'warn'],
+    [['26.0.0', '26.9.9', '26.12.1', '26.15.0'], 'stop'],
+  ] as const) for (const v of versions) assert.equal(answer(v), want, v);
 });

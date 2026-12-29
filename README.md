@@ -14,8 +14,8 @@ You do not need to know programming. Follow the parts in order. Parts 1 to 3 are
 
 ### Part 1. Install two free programs
 
-1. **Node.js** runs the scoreboard. Open [nodejs.org](https://nodejs.org), download the **LTS** version, open the file and keep clicking **Next** or **Continue** until it is finished.
-2. **OBS Studio** sends the video. Open [obsproject.com](https://obsproject.com), download it for your computer and install it the same way.
+1. **Node.js** runs the scoreboard. Open [nodejs.org](https://nodejs.org), download the **LTS** version, open the file and keep clicking **Next** or **Continue** until it is finished. Do this too if Node.js is already on the computer: versions 26.0 to 26.15.0 have a security hole, and the scoreboard refuses to start on them.
+2. **OBS Studio** sends the video. Open [obsproject.com](https://obsproject.com), download it for your computer and install it the same way. Use version 33.0 or newer: older ones show web pages with a browser from 2024 that has known holes.
 
 ### Part 2. Download and start the scoreboard
 
@@ -205,7 +205,7 @@ The card library is not included in this repo; each user downloads it from the o
 
 What each address shows is in [docs/pages.md](docs/pages.md).
 
-From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.18 or newer. `npm run obs` sets up OBS.
+From a terminal: `npm install`, `npm run build`, `npm run cards -- --images`, then `npm start`. Needs Node.js 22.24, 24.24, 26.15.1 or newer. `npm run obs` sets up OBS.
 
 - `/control`: operator page (PIN).
 - `/score/riftbound`, `/score/fab`, `/score/mtg`, `/score/duel-masters`, `/score/pokemon`, `/score/one-piece`, `/score/gundam`, `/score/hero-rush`, `/score/lorcana`, `/score/yugioh`: score on phones, no sign-in.
