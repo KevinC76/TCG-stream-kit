@@ -44,6 +44,11 @@ export async function fakeObs(t: { after: (fn: () => void) => void }, kinds = WI
     SetSceneItemTransform: (d) => { Object.assign(byId(d).sceneItemTransform, d.sceneItemTransform); },
     SetSceneItemEnabled: (d) => { byId(d).sceneItemEnabled = d.sceneItemEnabled; },
     SetInputSettings: (d) => { Object.assign(inputs.get(d.inputName)!.settings, d.inputSettings); },
+    SetInputName: (d) => {
+      inputs.set(d.newInputName, inputs.get(d.inputName)!);
+      inputs.delete(d.inputName);
+      for (const list of scenes.values()) for (const i of list) if (i.sourceName === d.inputName) i.sourceName = d.newInputName;
+    },
     SetCurrentProgramScene: (d) => { fake.live = d.sceneName; event('CurrentProgramSceneChanged', { sceneName: d.sceneName }); },
   };
   const server = new WebSocketServer({ port, host: '127.0.0.1' });

@@ -114,6 +114,22 @@ test('an empty OBS on a Mac: the first Browser source is asked for, then Send fi
   assert.deepEqual([obs.inputs.get(SOURCES.overlay)!.settings.width, obs.place(MATCH, SOURCES.overlay)], [1920, [0, 1920, 0, 1080]]);
 });
 
+test('a Browser source that kept its name becomes the overlay, but one with a page of the user does not', async (t) => {
+  for (const [settings, left] of [[{}, false], [{ url: 'https://obsproject.com/browser-source' }, false], [{ url: 'https://alerts.example/' }, true]] as const) {
+    const obs = await fakeObs(t, MAC);
+    const app = await start(t, obs);
+    await app.online();
+    await app.send('ask');
+    obs.inputs.set('Browser', { kind: 'browser_source', settings: { ...settings } });
+    obs.add(MATCH, 'Browser');
+    obs.event('InputCreated', { inputName: 'Browser' });
+    await wait('the page notices the new source', () => !app.last().needsBrowserSource);
+    const r = await app.send('ask');
+    assert.deepEqual([r.code, r.body.unsent, obs.inputs.has('Browser')], [200, [], left]);
+    assert.deepEqual(obs.names(MATCH).filter((n) => n !== 'Browser'), LAYERS);
+  }
+});
+
 test('scenes of the released version are upgraded: no duplicates, same camera, background above the backdrop', async (t) => {
   const obs = await fakeObs(t);
   released(obs);

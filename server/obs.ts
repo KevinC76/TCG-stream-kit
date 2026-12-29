@@ -175,6 +175,20 @@ export async function inspect(call: Call): Promise<Snapshot> {
   };
 }
 
+/**
+ * The Browser source that was added by hand but kept the name "Browser". Left alone, its example page would lie over the match.
+ * Only one that still shows that example page, in the app's own scene, is taken.
+ */
+export async function adopt(call: Call, snap: Snapshot): Promise<Snapshot> {
+  if (snap.inputs.has(SOURCES.overlay)) return snap;
+  const names = [...new Set((snap.scenes.get(SCENES.match.obs) ?? []).map((i) => i.sourceName as string))].filter((n) => !(n in PATHS) && snap.inputs.get(n)?.startsWith('browser_source'));
+  const urls = await Promise.all(names.map(async (inputName) => (await call('GetInputSettings', { inputName })).inputSettings.url));
+  const found = names.filter((_, i) => !urls[i] || /^https:\/\/obsproject\.com\b/.test(urls[i]));
+  if (found.length !== 1) return snap;
+  await call('SetInputName', { inputName: found[0], newInputName: SOURCES.overlay });
+  return inspect(call);
+}
+
 /** OBS only lists cameras through a camera source, so this is empty until there is one: the app's, or one of the user's. */
 export async function listCameras(call: Call, snap: Snapshot): Promise<ObsStatus['cameras']> {
   const inputName = CAMERAS.find((n) => snap.inputs.has(n)) ?? [...snap.inputs].find(([, k]) => k === snap.cameraKind)?.[0];
@@ -588,7 +602,7 @@ export class Obs {
 
   async send(moved: 'ask' | 'keep' | 'replace'): Promise<SendResult> {
     const asked = await this.job(async () => {
-      const snap = await inspect(this.call);
+      const snap = await adopt(this.call, await inspect(this.call));
       rememberNames(await listCameras(this.call, snap));
       const memory = this.memory();
       const cameras = memory.chosen;
