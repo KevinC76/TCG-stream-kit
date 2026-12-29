@@ -34,9 +34,19 @@ try {
   step('after the step by hand every page and scene is in place');
 
   await op.getByLabel('Table camera').selectOption({ label: 'Logitech C920' });
+  // The answer about this camera comes after the news about the layout, and must not hide it.
+  let late = () => {};
+  await op.route('**/api/obs/cameras', async (route) => { const response = await route.fetch(); await new Promise<void>((go) => { late = go; }); await route.fulfill({ response }); });
   await op.getByLabel('Caster camera 1').selectOption({ label: 'FaceTime' });
+  await op.getByText('Caster Camera 1: FaceTime').waitFor();
   await op.getByRole('radio', { name: 'Two sides' }).click({ force: true });
   await op.getByText('Layout: Two sides').waitFor();
+  const answered = op.waitForResponse('**/api/obs/cameras');
+  late();
+  await answered;
+  await op.waitForTimeout(100);
+  assert.ok(await op.getByText('Layout: Two sides').isVisible());
+  await op.unroute('**/api/obs/cameras');
   assert.equal(await overlay.locator('.ov[data-layout=right]').count(), 1);
   await send.click();
   await overlay.locator('.ov[data-layout=sides]').waitFor();

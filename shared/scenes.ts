@@ -89,6 +89,8 @@ export function casterCamera(index: 0 | 1, count: 1 | 2): Rect {
 
 /** What the operator page knows about OBS. Sent to signed-in operators only. */
 export interface ObsStatus {
+  /** Goes up with every change, because an answer to a request can arrive after a newer status. */
+  seq: number;
   connected: boolean;
   /** Why it is not connected, in words an operator can act on. */
   problem: string | null;

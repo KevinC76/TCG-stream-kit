@@ -19,7 +19,8 @@ export function useMatch() {
   const [operator, setOperator] = useState(false);
   const [message, setMessage] = useState('');
   /** null until the server answers. */
-  const [obs, setObs] = useState<ObsStatus | null>(null);
+  const [obs, putObs] = useState<ObsStatus | null>(null);
+  const setObs = useCallback((next: ObsStatus) => putObs((now) => (now && next.seq < now.seq ? now : next)), []);
   const socket = useRef<WebSocket | null>(null);
   const triedPin = useRef<string | null>(null);
 

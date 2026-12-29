@@ -373,7 +373,8 @@ export type SendResult = { status: ObsStatus } | { moved: string[] };
 export class Obs {
   status: ObsStatus;
   private connection: { call: Call; close: () => void } | null = null;
-  private connecting = false;
+  /** The try to connect that is going on now. */
+  private opening: Promise<void> | null = null;
   private stopped = false;
   private delay = RETRY_MS;
   private retry: ReturnType<typeof setTimeout> | undefined;
@@ -394,7 +395,8 @@ export class Obs {
   constructor(store: Store, opts: Obs['opts'], onStatus: (s: ObsStatus) => void) {
     this.store = store; this.opts = opts; this.onStatus = onStatus;
     this.delay = opts.retryMs ?? RETRY_MS;
-    this.status = { connected: false, problem: opts.target ? PROBLEMS.closed : PROBLEMS.off, scene: null, cameras: [], chosen: loadMemory(opts.dir).chosen, unsent: [], needsBrowserSource: false, busy: false };
+    // Starts at the time, so it also goes up when the server starts again.
+    this.status = { seq: Date.now(), connected: false, problem: opts.target ? PROBLEMS.closed : PROBLEMS.off, scene: null, cameras: [], chosen: loadMemory(opts.dir).chosen, unsent: [], needsBrowserSource: false, busy: false };
     this.look = this.lookNow();
     this.offline(this.status.problem!);
     store.onChange(() => this.stateChanged());
@@ -408,17 +410,22 @@ export class Obs {
     if (this.connection && !this.status.busy) await this.enqueue(() => this.refresh(true)).catch(() => {});
     else if (!this.connection) {
       this.delay = this.opts.retryMs ?? RETRY_MS;
+      // A try that was already going on may have started before the operator fixed the problem.
+      const earlier = this.opening;
       await this.open();
+      if (earlier && !this.connection) await this.open();
       // An answer from before the connection would overwrite the newer status on the page.
       if (this.connection) await this.queue;
     }
     return this.status;
   }
 
-  private async open() {
-    if (!this.opts.target || this.connecting || this.connection || this.stopped) return;
+  private open(): Promise<void> {
+    return this.opening ??= this.tryOnce().finally(() => { this.opening = null; });
+  }
+  private async tryOnce() {
+    if (!this.opts.target || this.connection || this.stopped) return;
     clearTimeout(this.retry);
-    this.connecting = true;
     try {
       const { url, password } = this.opts.target();
       const c = await connect(url, password, { events: EVENTS, onEvent: (type, d) => this.event(type, d), onClose: () => { this.connection = null; this.offline(PROBLEMS.closed); this.later(); } });
@@ -430,7 +437,7 @@ export class Obs {
     } catch (err) {
       this.offline(err instanceof ObsError && err.why === 'password' ? PROBLEMS.password : PROBLEMS.closed);
       this.later();
-    } finally { this.connecting = false; }
+    }
   }
   private later() {
     if (this.stopped) return;
@@ -459,8 +466,8 @@ export class Obs {
   private update(patch: Partial<ObsStatus>) {
     const next = { ...this.status, ...patch };
     if (JSON.stringify(next) === JSON.stringify(this.status)) return;
-    this.status = next;
-    if (!this.stopped) this.onStatus(next);
+    this.status = { ...next, seq: this.status.seq + 1 };
+    if (!this.stopped) this.onStatus(this.status);
   }
 
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
