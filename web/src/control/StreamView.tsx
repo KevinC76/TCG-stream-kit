@@ -12,7 +12,7 @@ const noObs = (problem: string): ObsStatus => ({ connected: false, problem, scen
 export const checkObs = (m: Match) => getObs().then((r) => m.setObs(r as ObsStatus), (err) => m.setObs(noObs((err as Error).message)));
 
 /** What viewers see. The waiting screen can also cover the match scene. */
-const liveScene = (m: Match, s: MatchState) => (m.obs?.scene === 'match' && s.waiting.on ? 'waiting' : m.obs?.scene ?? null);
+export const liveScene = (m: Match, s: MatchState) => (m.obs?.scene === 'match' && s.waiting.on ? 'waiting' : m.obs?.scene ?? null);
 
 export function LiveNow({ m, s }: { m: Match; s: MatchState }) {
   const { obs } = m;
@@ -23,7 +23,21 @@ export function LiveNow({ m, s }: { m: Match; s: MatchState }) {
   return <span className="live">On stream: {live ? SCENES[live].label : 'your own scene'}</span>;
 }
 
-const isReady = (obs: ObsStatus | null): obs is ObsStatus => !!obs?.connected && !obs.needsBrowserSource;
+export const isReady = (obs: ObsStatus | null): obs is ObsStatus => !!obs?.connected && !obs.needsBrowserSource;
+
+export async function putOnStream(m: Match, s: MatchState, scene: SceneId) {
+  const r = await showScene(scene);
+  if ('connected' in r) m.setObs(r);
+  // Otherwise the waiting screen would still cover the match.
+  if (scene === 'match' && s.waiting.on) m.act({ type: 'waiting', on: false });
+}
+
+/** Puts a scene on stream from its own view, or goes back to the match. */
+export function SceneButton({ m, s, scene, label, onError }: { m: Match; s: MatchState; scene: SceneId; label: string; onError: (text: string) => void }) {
+  if (!isReady(m.obs)) return null;
+  const on = liveScene(m, s) === scene;
+  return <button className={`btn ${on ? '' : 'primary'}`} onClick={() => { onError(''); putOnStream(m, s, on ? 'match' : scene).catch((err: Error) => onError(err.message)); }}>{on ? 'Back to the match' : label}</button>;
+}
 
 function ScenesPanel({ m, s }: { m: Match; s: MatchState }) {
   const [error, setError] = useState('');
@@ -36,21 +50,13 @@ function ScenesPanel({ m, s }: { m: Match; s: MatchState }) {
     metagame: s.metagame ? `${s.metagame.total} decks` : 'No decks yet',
     bracket: s.bracket ? `${s.bracket.entrants.length} players` : 'No players yet',
   };
-  const show = async (scene: SceneId) => {
-    setError('');
-    try {
-      const r = await showScene(scene);
-      if ('connected' in r) m.setObs(r);
-      // Otherwise the waiting screen would still cover the match.
-      if (scene === 'match' && s.waiting.on) m.act({ type: 'waiting', on: false });
-    } catch (err) { setError((err as Error).message); }
-  };
+  const show = (scene: SceneId) => { setError(''); putOnStream(m, s, scene).catch((err: Error) => setError(err.message)); };
   return (
     <section className="panel">
       <h2>Scenes</h2>
       <p className="lead">Press one to put it on stream.</p>
       <div className="scenes" role="group" aria-label="Scenes">
-        {SCENE_IDS.map((id) => <button key={id} className="btn" aria-pressed={id === live} disabled={!isReady(m.obs)} onClick={() => show(id)}>{SCENES[id].label}<small>{id === live ? 'On stream now' : about[id]}</small></button>)}
+        {SCENE_IDS.map((id) => <button key={id} className="btn" aria-pressed={id === live} disabled={!isReady(m.obs) || (id !== live && ((id === 'metagame' && !s.metagame) || (id === 'bracket' && !s.bracket)))} onClick={() => show(id)}>{SCENES[id].label}<small>{id === live ? 'On stream now' : about[id]}</small></button>)}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </section>

@@ -11,6 +11,8 @@ The scoreboard is a small website that runs on your computer. Open **Start** fir
 | [Overlay parts](#overlay-parts) | `/overlay/scoreboard`, `/overlay/spotlight` | OBS, for a layout of your own | No |
 | [Waiting screen](#waiting-screen) | `/waiting` | OBS, or a preview | No |
 | [Casters](#casters) | `/caster` | OBS | No |
+| [Metagame](#metagame) | `/metagame` | OBS | No |
+| [Top cut](#top-cut) | `/bracket` | OBS | No |
 | [Background](#background) | `/background/match`, `/background/caster` | OBS, behind the camera | No |
 
 **What to type before the address**
@@ -39,7 +41,7 @@ Everything on the stream is controlled here. Type the PIN shown in the **Start**
 ### Top bar
 
 - **Game names:** switch the table to another game. Game wins go back to 0. On a phone this is a list.
-- **Match, Stream:** the two views of this page. **Match** has the players, format, timer, waiting screen and cards. **[Stream](#stream-view)** has everything about the look of the stream and OBS. The page remembers the view when you reload it.
+- **Match, Stream, Metagame, Top cut:** the four views of this page. **Match** has the players, format, timer, waiting screen and cards. **[Stream](#stream-view)** has everything about the look of the stream and OBS. **[Metagame](#metagame-view)** and **[Top cut](#top-cut-view)** fill the two tournament screens. The page remembers the view when you reload it.
 - **On stream:** the scene viewers see now, or what is wrong with the connection to OBS.
 - **P1, P2, Match, Timer, Waiting, Cards:** jump to that part of the **Match** view.
 - **Undo:** takes back the last operator action. Taps from the players' phones are kept.
@@ -112,7 +114,7 @@ The addresses to type on the players' phones and in OBS.
 
 Press **Stream** in the top bar.
 
-**Scenes.** Press **Match**, **Caster** or **Waiting** to put that scene on stream. **Match** also takes the waiting screen away if it still covers the match. The buttons work once OBS is connected and has the scenes.
+**Scenes.** Press **Match**, **Caster**, **Waiting**, **Metagame** or **Top cut** to put that scene on stream. **Match** also takes the waiting screen away if it still covers the match. The buttons work once OBS is connected and has the scenes. **Metagame** and **Top cut** also need a list first.
 
 **Match layout**
 
@@ -149,6 +151,38 @@ Without a connection to OBS you can still pick a layout and press **Use it witho
 - The look of the current game, one colour, a gradient, your own picture (PNG, JPG or WebP) or transparent.
 - **Darkness** makes a picture darker, from 0 to 90%.
 - **Use for** gives one scene its own background. **Use the background for all scenes** takes that back.
+
+### Metagame view
+
+Shows viewers how many players brought each deck. You need a list from your tournament software or a spreadsheet, as Excel (.xlsx) or CSV. It can have one row per player, or one row per deck with a count. The page links to examples for every game.
+
+1. **Choose file.** Choose the file, or copy the cells in your spreadsheet, paste them and press **Use the pasted list**.
+2. **Check columns.** The app guesses the columns and marks them. Change them if a guess is wrong. If the file has several sheets, pick the right one here. Disney Lorcana can take the two inks from one column or from two.
+3. **Preview.** Lines that were skipped are listed with the reason. When two names look like the same deck, press **Merge** or **Keep apart**; nothing is merged without you.
+4. **Show on stream**, or **Save for later**.
+
+- The ten largest decks get a bar. The rest is added up as **Other**. A list can have up to 80 different decks.
+- For Riftbound, Flesh and Blood and One Piece, a name that matches a card gets its picture.
+- The file is read in your browser. Only deck names and totals go to the scoreboard; **names of players never leave your device**.
+- **New list** starts again. **Clear** removes the chart.
+
+### Top cut view
+
+A knockout bracket for 2 to 32 players.
+
+1. Type one player per line, best seed first: `name, deck`. The deck can be left out. You can also paste cells from a spreadsheet, or press **Load from a file** and check the columns.
+2. Choose 4, 8 or 16 players, or type any number from 2 to 32. When the number does not fill the bracket, the best seeds get a bye.
+3. Check the seeds. The arrows move a player up or down.
+4. Press **Make bracket**, then **Show bracket on stream**.
+
+| Control | What it does |
+| --- | --- |
+| A player's name | That player wins the match and moves on. Press again to clear the result. If the player already moved on, the page asks first, because later results are cleared. |
+| **Play on the table** | Puts both names and the round on the scoreboard, with a fresh score. It asks first when the table has a score. Only for formats with two players. |
+| **Edit players** | Corrects a name or deck. The results stay. **New bracket** and **Clear bracket** are here too. |
+| **Take turns**, **Top half**, **Bottom half** | Above 16 players the stream shows half of the bracket. The halves change every 20 seconds, or stay on the one you choose. |
+
+On a phone one round shows at a time.
 
 ## Score
 
@@ -228,6 +262,20 @@ The names of one or two casters over their cameras, with the event and timer abo
 - The timer, logos and event name follow the switches under **Show on stream**.
 - To place the cameras yourself on a canvas of 1920 × 1080: one camera at x 256, y 144, 1408 × 792. Two cameras at x 48 and x 984, both y 207, 888 × 666.
 
+## Metagame
+
+`http://localhost:3000/metagame`
+
+The share of each deck as a bar chart, largest first. It is filled in the [Metagame view](#metagame-view). Without a list the page shows only the background.
+
+## Top cut
+
+`http://localhost:3000/bracket`
+
+The bracket from first round to final, with the winner in a box of its own. It is filled in the [Top cut view](#top-cut-view). Without players the page shows only the background.
+
+Both pages have their own background, so they need no camera and no other source in OBS.
+
 ## Background
 
 `http://localhost:3000/background/match` and `http://localhost:3000/background/caster`
@@ -278,4 +326,6 @@ On the operator page, the Yu-Gi-Oh! player panels have −1000, −500, −100, 
 | Take a break | Operator > **Waiting** > **Show waiting screen** |
 | Fix a mistake | Operator > **Undo**, or type the right number |
 | Change the layout or background, or switch scenes | Operator > **Stream** |
+| Show which decks were played | Operator > **Metagame** |
+| Run a top 4, 8 or 16 | Operator > **Top cut** |
 | Set up OBS | [OBS guide](obs-guide.md) |
