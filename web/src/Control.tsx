@@ -5,11 +5,16 @@ import { Credit } from './Credit.tsx';
 import { Gallery } from './control/Gallery.tsx';
 import { MatchPanel } from './control/MatchPanel.tsx';
 import { PlayerPanel } from './control/PlayerPanel.tsx';
+import { LiveNow, StreamView, checkObs } from './control/StreamView.tsx';
 import { TimerPanel } from './control/TimerPanel.tsx';
 import { WaitingPanel } from './control/WaitingPanel.tsx';
 import { Confirm, Login, type Ask } from './control/dialogs.tsx';
 import type { Pick } from './control/fields.tsx';
 import { useMatch } from './useMatch.ts';
+
+const VIEWS = { match: 'Match', stream: 'Stream' };
+type View = keyof typeof VIEWS;
+const VIEW_KEY = 'overlay-view';
 
 function Addresses({ game }: { game: GameId }) {
   const [info, set] = useState<{ addresses: string[]; port: number } | null>(null);
@@ -39,6 +44,10 @@ export function Control() {
   // Keep the panel visible during short disconnects; the PIN screen is only for people who have not signed in.
   const [entered, setEntered] = useState(false);
   useEffect(() => { if (m.operator) setEntered(true); else if (m.online && m.message) setEntered(false); }, [m.operator, m.online, m.message]);
+  const [view, setView] = useState<View>(() => (sessionStorage.getItem(VIEW_KEY) === 'stream' ? 'stream' : 'match'));
+  const open = (v: View) => { sessionStorage.setItem(VIEW_KEY, v); setView(v); scrollTo(0, 0); };
+  // The server also sends every change; this is for the first look after signing in or reconnecting.
+  useEffect(() => { if (m.operator) void checkObs(m); }, [m.operator]);
   if (!s || !entered) return <Login m={m} />;
 
   const g = GAMES[s.game];
@@ -59,19 +68,25 @@ export function Control() {
         <div className="tabs" role="group" aria-label="Game">
           {GAME_IDS.map((id) => <button key={id} aria-pressed={id === s.game} onClick={() => changeGame(id)}>{GAMES[id].label}</button>)}
         </div>
+        <label className="field game-select"><span>Game</span>
+          <select value={s.game} disabled={!m.operator} onChange={(e) => changeGame(e.target.value as GameId)}>{GAME_IDS.map((id) => <option key={id} value={id}>{GAMES[id].label}</option>)}</select>
+        </label>
         <div className="bar">
-          <nav aria-label="Jump to section">
+          <nav className="views" aria-label="Views">{(Object.keys(VIEWS) as View[]).map((v) => <button key={v} aria-current={v === view ? 'page' : undefined} onClick={() => open(v)}>{VIEWS[v]}</button>)}</nav>
+          {view === 'match' && <nav className="jump" aria-label="Jump to section">
             {Array.from({ length: sides }, (_, side) => <a key={side} href={`#p${side + 1}`} aria-label={`P${side + 1}, ${format.team ? 'team' : 'player'} ${side + 1}`}>P{side + 1}</a>)}
             <a href="#match" aria-label="Match settings">Match</a>
             <a href="#timer" aria-label="Round timer">Timer</a>
             <a href="#waiting" aria-label="Waiting screen">Waiting</a>
             <a href="#cards" onClick={focusSearch} aria-label="Card spotlight">Cards</a>
-          </nav>
+          </nav>}
+          <LiveNow m={m} s={s} />
           <button className="btn" onClick={m.undo} disabled={!m.canUndo || !m.operator}>Undo</button>
           <span className={`conn ${m.online ? '' : 'off'}`} role="status">{m.online ? 'Connected' : 'Disconnected, reconnecting…'}</span>
         </div>
       </header>
       <fieldset disabled={!m.operator}>
+        {view === 'stream' ? <StreamView m={m} s={s} /> : <>
         <div className={`grid n${sides}`}>
           {Array.from({ length: sides }, (_, side) => <PlayerPanel key={`${s.game}-${side}`} m={m} s={s} side={side} pick={setPicking} />)}
           <MatchPanel m={m} s={s} ask={setAsk} />
@@ -88,8 +103,9 @@ export function Control() {
           </div>
           <Gallery key={s.game} game={s.game} kind="card" library={m.library} selected={spotlight.mode === 'show' ? spotlight.card?.id : undefined} onPick={(card) => m.act({ type: 'spotlight', card })} />
         </section>
+        </>}
       </fieldset>
-      <Addresses game={s.game} />
+      {view === 'match' && <Addresses game={s.game} />}
       <footer>
         <Credit />
         <p>TCG Stream Kit was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</p>

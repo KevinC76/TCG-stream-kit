@@ -1,18 +1,13 @@
 /** Browser test: operator, two phones and the overlay. Needs Google Chrome.
  * Uses sample cards; `E2E_REAL=1` uses the real card data in the data folder. */
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
+import { png, root, startKit, step } from './e2e-kit.ts';
 
-const root = join(import.meta.dirname, '..');
-const shots = process.env.SHOTS ?? join(tmpdir(), 'overlay-shots');
-mkdirSync(shots, { recursive: true });
-const data = mkdtempSync(join(tmpdir(), 'overlay-e2e-'));
-if (process.env.E2E_REAL) for (const d of ['cards', 'cache', 'legends', 'icons', 'backs']) symlinkSync(join(root, 'data', d), join(data, d), 'junction');
-else {
+const kit = await startKit(0, (data) => {
+  if (process.env.E2E_REAL) { for (const d of ['cards', 'cache', 'legends', 'icons', 'backs']) symlinkSync(join(root, 'data', d), join(data, d), 'junction'); return; }
   const fixtures = {
     riftbound: { character: ['Miss Fortune - Bounty Hunter', 'Nasus - Curator of the Sands'], battlefield: ['Altar of Blood', "Aspirant's Climb"], card: ['Abandon', 'Bewitching Spirit'] },
     fab: { character: ['Bravo', 'Arakni'] },
@@ -22,35 +17,13 @@ else {
     gundam: { card: ['Gundam'] },
     'hero-rush': { card: ['Hulk - The Devastator'] },
   };
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   mkdirSync(join(data, 'uploads'));
   writeFileSync(join(data, 'uploads', 'card.png'), png);
   const uploads = Object.entries(fixtures).flatMap(([game, kinds]) => Object.entries(kinds).flatMap(([kind, names]) =>
     names.map((name) => ({ id: `upload-${name.toLowerCase().replace(/[^a-z]+/g, '-')}`, game, kind, name, file: 'card.png', version: 1 }))));
   writeFileSync(join(data, 'uploads', 'index.json'), JSON.stringify(uploads));
-}
-const port = process.env.E2E_PORT ?? '3199';
-const base = `http://localhost:${port}`;
-
-let server!: ChildProcess;
-async function boot() {
-  server = spawn('node', ['server/index.ts'], { cwd: root, env: { ...process.env, PORT: port, OVERLAY_DATA: data, OVERLAY_PIN: '424242' }, stdio: ['ignore', 'ignore', 'inherit'] });
-  for (let i = 0; i < 50; i++) { try { await fetch(`${base}/api/info`); return; } catch { await new Promise((r) => setTimeout(r, 100)); } }
-  throw new Error('server did not start');
-}
-const step = (s: string) => console.log('ok ', s);
-
-await boot();
-const browser = await chromium.launch({ channel: 'chrome' });
-const errors: string[] = [];
-const open = async (path: string, width: number, height: number, touch = false): Promise<Page> => {
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch });
-  const p = await ctx.newPage();
-  p.setDefaultTimeout(8000);
-  p.on('pageerror', (e) => errors.push(`${path}: ${e.message}`));
-  await p.goto(base + path);
-  return p;
-};
+});
+const { base, shots, errors, open, boot, kill } = kit;
 const ovScore = (side: number, n: number) => overlay.locator(`.side-${side} .ov-score span`, { hasText: new RegExp(`^${n}$`) }).waitFor();
 const shotOverlay = async (name: string) => {
   await overlay.waitForTimeout(700);
@@ -111,7 +84,7 @@ try {
   await phoneB.screenshot({ path: join(shots, 'phone-landscape.png') });
   step('spotlight and game wins');
 
-  server.kill('SIGTERM');
+  kill('SIGTERM');
   await phoneA.getByText('Connection lost').waitFor();
   assert.ok(await phoneA.getByRole('button', { name: 'Add 1, Budi' }).isDisabled());
   await overlay.locator('.ov-plate').first().waitFor();
@@ -124,9 +97,9 @@ try {
   step('server restart: score kept, everyone reconnects, operator stays signed in');
 
   if (process.platform !== 'win32') {
-    server.kill('SIGSTOP'); // the network goes silent without closing, like lost Wi-Fi
+    kill('SIGSTOP'); // the network goes silent without closing, like lost Wi-Fi
     await phoneA.getByText('Connection lost').waitFor({ timeout: 13_000 });
-    server.kill('SIGCONT');
+    kill('SIGCONT');
     await phoneA.getByRole('button', { name: 'Add 1, Budi' }).tap();
     await ovScore(0, 2);
     step('silent network is detected, then recovers');
@@ -210,7 +183,7 @@ try {
   await op.locator('#cards').getByRole('button', { name: /^Hulk - The Devastator/ }).first().click();
   await overlay.locator('.ov-spot.in').waitFor();
   assert.equal(await op.getByLabel('Points to win').inputValue(), '9');
-  assert.match(await overlay.locator('.ov-mid small').innerText(), /9 rush points/i);
+  assert.match(await overlay.locator('.ov-mid .fmt').innerText(), /9 rush points/i);
   await phoneB.goto(`${base}/score/hero-rush`);
   await phoneB.getByRole('button', { name: /^Add 1/ }).first().tap();
   await ovScore(0, 1);
@@ -260,7 +233,8 @@ try {
 
   const timer = op.locator('#timer');
   const clock = overlay.locator('.ov-mid .clock');
-  const secs = async (p: Page) => (await p.locator('.clock').first().innerText()).split(':').reduce((t, n) => t * 60 + Number(n), 0);
+  const middle = () => overlay.locator('.ov-mid').evaluate((e) => (e as HTMLElement).offsetHeight);
+  const secs = async (p: Page) => (await p.locator('.clock b').first().innerText()).split(':').reduce((t, n) => t * 60 + Number(n), 0);
   const length = async (n: number) => { const f = timer.getByLabel('Length in minutes'); await f.fill(String(n)); await f.press('Enter'); };
   await length(30);
   await overlay.locator('.ov-mid .clock', { hasText: /^30:00$/ }).waitFor();
@@ -272,7 +246,7 @@ try {
   const [a, b] = await Promise.all([secs(overlay), secs(wrong)]);
   assert.ok(Math.abs(a - b) <= 1, `overlay ${a}s, phone with a wrong clock ${b}s`);
   await wrong.context().close();
-  server.kill('SIGTERM');
+  kill('SIGTERM');
   await phoneA.getByText('Connection lost').waitFor();
   assert.ok(await key(phoneA, '5').isDisabled());
   const [cut, stopped] = [await secs(overlay), Date.now()];
@@ -293,15 +267,16 @@ try {
 
   await length(1);
   await timer.getByRole('button', { name: '−1 min' }).click();
-  await overlay.locator('.clock.over', { hasText: 'Time0:00' }).waitFor();
+  await overlay.locator('.clock.over', { hasText: '0:00Time' }).waitFor();
   await timer.locator('button:disabled', { hasText: 'Start' }).waitFor();
   const countdown = await open('/waiting', 1920, 1080);
   await countdown.locator('header .clock.over').waitFor();
   await shotOverlay('timer-over.png');
+  const tall = await middle();
   await timer.getByRole('switch', { name: 'Use timer' }).click();
   for (const p of [overlay, countdown, phoneA]) await p.locator('.clock').waitFor({ state: 'detached' });
   assert.equal(await clock.count(), 0);
-  assert.equal(await overlay.locator('.ov-mid').evaluate((e) => (e as HTMLElement).offsetHeight), 138);
+  assert.ok(await middle() <= tall - 50, 'the middle box gets shorter without the timer');
   await timer.getByRole('button').first().waitFor({ state: 'detached' });
   await countdown.close();
   step('timer: 0:00 is marked, and off leaves nothing on the overlay, waiting screen and phones');
@@ -331,11 +306,10 @@ try {
     step('MTG colour filter without typing a name');
   }
   // One image that fails to load must not blank the next card.
-  const png2 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const [bad, good] = await Promise.all(['Broken upload', 'Intact upload'].map(async (name) => {
     const f = new FormData();
     for (const [k, v] of Object.entries({ game: 'mtg', kind: 'card', name })) f.append(k, v);
-    f.append('file', new Blob([new Uint8Array(png2)]), 'a.png');
+    f.append('file', new Blob([new Uint8Array(png)]), 'a.png');
     return (await fetch(`${base}/api/upload`, { method: 'POST', body: f, headers: { 'x-pin': '424242' } })).json();
   }));
   await overlay.route(`**${bad.image.split('?')[0]}*`, (route) => route.abort());
@@ -393,7 +367,7 @@ try {
   const dialog = op.locator('dialog[open]');
   await dialog.getByText('Upload your own image').click();
   await dialog.getByLabel('New card name').fill('Test Hero');
-  await dialog.getByLabel('Image file').setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: png2 });
+  await dialog.getByLabel('Image file').setInputFiles({ name: 'hero.png', mimeType: 'image/png', buffer: png });
   await dialog.getByRole('button', { name: 'Upload image' }).click();
   await waitingPage.locator('.wt-card img').first().waitFor();
   await wait.getByRole('button', { name: 'Be right back' }).click();
@@ -429,7 +403,6 @@ try {
   await op2.getByLabel('Event name').fill('From laptop 2');
   await op2.getByLabel('Event name').press('Enter');
   await op.waitForFunction(() => [...document.querySelectorAll('input')].some((i) => i.value === 'From laptop 2'));
-  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const logo = { name: 'logo.png', mimeType: 'image/png', buffer: png };
   await Promise.all([op.getByLabel(/^Store and sponsor logos/).setInputFiles(logo), op2.getByLabel(/^Store and sponsor logos/).setInputFiles(logo)]);
   await Promise.all([op, op2, overlay].map((p) => p.locator('.logos li, .ov-logos > div').nth(1).waitFor()));
@@ -452,8 +425,5 @@ try {
   assert.deepEqual(errors, []);
   step('no JavaScript errors');
 } finally {
-  await browser.close();
-  if (process.platform !== 'win32') server.kill('SIGCONT');
-  server.kill();
-  rmSync(data, { recursive: true, force: true });
+  await kit.close();
 }

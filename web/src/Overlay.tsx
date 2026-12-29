@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GAMES, isBigScore, table, type CardRef, type GameId, type MatchState } from '../../shared/game.ts';
+import { layoutFor, type Layout } from '../../shared/scenes.ts';
 import { Clock } from './Clock.tsx';
 import { useMatch } from './useMatch.ts';
 import { WaitingScreen } from './Waiting.tsx';
@@ -91,30 +92,39 @@ function Battlefield({ card, game }: { card: CardRef | null; game: GameId }) {
   const back = useBack(game);
   const src = card?.image ?? null;
   return (
-    <Flip id={card ? `${card.id}|${src}` : back} src={src ?? back} className="ov-field">
+    <Flip id={card ? `${card.id}|${src}` : back} src={src ?? back} className={`ov-field ${card ? '' : 'empty'}`}>
       {src ? <Picture key={src} src={src} fallback={<Back src={back} game={game} />} /> : <Back src={back} game={game} />}
       {card && <p>{card.name}</p>}
     </Flip>
   );
 }
 
-function Player({ state, side }: { state: MatchState; side: number }) {
+/** The longest name decides, so every player at the table gets the same size. */
+function nameSize(names: string[], layout: Layout, tight: boolean, multi: boolean, bare: boolean) {
+  const longest = Math.max(...names.map((n) => n.length));
+  const limit = { right: bare && !multi ? 24 : tight || multi ? 12 : 14, full: 17, sides: multi ? 16 : 14 }[layout];
+  return longest <= limit ? '' : layout === 'right' && !(bare && !multi) && longest > 22 ? 'xlong' : 'long';
+}
+
+function Player({ state, side, layout, size }: { state: MatchState; side: number; layout: Layout; size: string }) {
   const t = table(state);
   const { board } = t;
   const seats = t.seatsOf(side);
   const multi = t.sides > 2;
   const out = GAMES[state.game].ko && multi && board.scores[side] === 0;
   const names = seats.map((i) => state.names[i]);
+  const wins = state.roundWins[side];
   return (
     <section className={`ov-player side-${side} ${seats.length > 1 ? 'team' : ''} ${out ? 'out' : ''}`}>
       <div className="ov-portraits">{seats.map((i) => <Portrait key={i} card={board.characters[i]} game={state.game} />)}</div>
       {t.battlefield && <div className="ov-fields">{seats.map((i) => <div key={i}>{board.battlefields[i].map((card, n) => <Battlefield key={n} card={card} game={state.game} />)}</div>)}</div>}
       <div className="ov-plate">
         <div className="ov-id">
-          {names.map((n, i) => <strong key={i} className={n.length > 13 || names.length > 1 ? 'long' : ''}>{n}</strong>)}
+          {names.map((n, i) => <strong key={i} className={size}>{n}</strong>)}
           {seats.length === 1 && <span>{board.characters[seats[0]]?.name ?? ''}</span>}
         </div>
-        {multi && state.roundWins[side] > 0 && <b className="ov-wins">{state.roundWins[side]}<small>win</small></b>}
+        {/* Right column has them in the middle box for two sides. */}
+        {state.scenes.show.roundWins && (layout !== 'right' || (multi && wins > 0)) && <b className="ov-wins">{wins}<small>{wins === 1 ? 'win' : 'wins'}</small></b>}
         <Counter big={isBigScore(state.game)} value={board.scores[side]} scope={[state.game, board.format, ...names, state.gameWins, state.roundWins].join('|')} />
       </div>
     </section>
@@ -137,7 +147,7 @@ function Spotlight({ game, card, mode }: { game: GameId } & MatchState['spotligh
 }
 
 /** Each logo's size depends on how many there are, and images are never cropped. */
-const Logos = ({ urls }: { urls: string[] }) => urls.length === 0 ? null : (
+export const Logos = ({ urls }: { urls: string[] }) => urls.length === 0 ? null : (
   <div className={`ov-logos l${urls.length}`}>{urls.map((url) => <div key={url}><Picture src={url} /></div>)}</div>
 );
 
@@ -148,28 +158,35 @@ export function Overlay({ show }: { show: 'all' | 'scoreboard' | 'spotlight' }) 
   const g = GAMES[state.game];
   const { board, format, sides } = table(state);
   const duel = sides === 2;
+  const parts = state.scenes.show;
+  // The card on its own page has no camera or players to make room for.
+  const layout = show === 'spotlight' ? 'right' : layoutFor(state.scenes.layout, sides);
+  const bare = layout === 'right' && !parts.card && !parts.logos;
+  const size = format.team ? (state.names.some((n) => n.length > 22) ? 'long xlong' : 'long') : nameSize(state.names.slice(0, sides), layout, isBigScore(state.game), !duel, bare);
+  const event = state.eventName || g.label;
+  const fit = [duel ? 'duel' : 'multi', `n${sides}`, bare ? 'wide-bars' : '', parts.card || bare ? '' : 'only-logos', parts.logos || bare ? '' : 'only-card'].join(' ');
   return (
     <Library.Provider value={library}>
-    <div className={`ov show-${show} ${duel ? 'duel' : 'multi'}`} data-game={state.game} style={stage}>
+    <div className={`ov show-${show} ${fit}`} data-layout={layout} data-big={isBigScore(state.game) || undefined} data-game={state.game} style={stage}>
       {show !== 'spotlight' && (
         <main className="ov-main">
-          {Array.from({ length: sides }, (_, i) => <Player key={`${state.game}-${format.id}-${i}`} state={state} side={i} />)}
+          {Array.from({ length: sides }, (_, i) => <Player key={`${state.game}-${format.id}-${i}`} state={state} side={i} layout={layout} size={size} />)}
           <section className="ov-mid">
-            <p>{state.eventName || g.label}</p>
             <Clock timer={state.timer} skew={skew} />
+            {parts.eventName && <p className={event.length > 30 ? 'long' : ''}>{event}</p>}
             {duel ? (
               <>
                 <div className="ov-games"><Pips won={state.gameWins[0]} of={board.winsNeeded} /><span>{state.roundLabel || 'Game'}</span><Pips won={state.gameWins[1]} of={board.winsNeeded} /></div>
-                <div className="ov-rounds"><b>{state.roundWins[0]}</b><span>Round wins</span><b>{state.roundWins[1]}</b></div>
+                {parts.roundWins && <div className="ov-rounds"><b>{state.roundWins[0]}</b><span>Round wins</span><b>{state.roundWins[1]}</b></div>}
               </>
             ) : <div className="ov-label">{state.roundLabel}</div>}
-            <small>{format.label.replace(/ \(.*\)$/, '')}{g.target ? ` · ${board.target} ${g.note}` : g.note && ` · ${g.note}`}</small>
+            <small className="fmt">{format.label.replace(/ \(.*\)$/, '')}{g.target ? ` · ${board.target} ${g.note}` : g.note && ` · ${g.note}`}</small>
           </section>
         </main>
       )}
       <aside className="ov-side">
-        {show !== 'scoreboard' && <Spotlight game={state.game} {...state.spotlight} />}
-        {show !== 'spotlight' && <Logos urls={state.logos} />}
+        {show !== 'scoreboard' && parts.card && <Spotlight game={state.game} {...state.spotlight} />}
+        {show !== 'spotlight' && parts.logos && <Logos urls={state.logos} />}
       </aside>
       {show === 'all' && state.waiting.on && <WaitingScreen state={state} motions={motions} skew={skew} />}
     </div>

@@ -10,6 +10,8 @@ The scoreboard is a small website that runs on your computer. Open **Start** fir
 | [Overlay](#overlay) | `/overlay` | OBS | No |
 | [Overlay parts](#overlay-parts) | `/overlay/scoreboard`, `/overlay/spotlight` | OBS, for a layout of your own | No |
 | [Waiting screen](#waiting-screen) | `/waiting` | OBS, or a preview | No |
+| [Casters](#casters) | `/caster` | OBS | No |
+| [Background](#background) | `/background/match`, `/background/caster` | OBS, behind the camera | No |
 
 **What to type before the address**
 
@@ -36,8 +38,10 @@ Everything on the stream is controlled here. Type the PIN shown in the **Start**
 
 ### Top bar
 
-- **Game names:** switch the table to another game. Game wins go back to 0.
-- **P1, P2, Match, Timer, Waiting, Cards:** jump to that part of the page.
+- **Game names:** switch the table to another game. Game wins go back to 0. On a phone this is a list.
+- **Match, Stream:** the two views of this page. **Match** has the players, format, timer, waiting screen and cards. **[Stream](#stream-view)** has everything about the look of the stream and OBS. The page remembers the view when you reload it.
+- **On stream:** the scene viewers see now, or what is wrong with the connection to OBS.
+- **P1, P2, Match, Timer, Waiting, Cards:** jump to that part of the **Match** view.
 - **Undo:** takes back the last operator action. Taps from the players' phones are kept.
 - **Connected:** shows whether this page is in touch with the scoreboard.
 
@@ -104,6 +108,48 @@ For Duel Masters, Pokémon, One Piece, Gundam, Marvel Hero Rush and Disney Lorca
 
 The addresses to type on the players' phones and in OBS.
 
+### Stream view
+
+Press **Stream** in the top bar.
+
+**Scenes.** Press **Match**, **Caster** or **Waiting** to put that scene on stream. **Match** also takes the waiting screen away if it still covers the match. The buttons work once OBS is connected and has the scenes.
+
+**Match layout**
+
+| Layout | What it looks like | Players |
+| --- | --- | --- |
+| **Right column** | Player bars at the bottom, card and logos on the right | 2 to 4, or 2 teams |
+| **Full camera** | The camera fills the screen, with a slim bar at the bottom. Keep the cards out of the bottom 172 of 1080 pixels | 2, or 2 teams |
+| **Two sides** | Players in tall panels on the left and right, the camera in the middle | 2 to 4, or 2 teams |
+
+A layout moves the camera, so it goes on stream together with the camera when you press **Send to OBS**. With 3 or 4 separate players, **Full camera** has no room and the stream shows **Right column**.
+
+In **Full camera** and **Two sides** the spotlight card lies over the table, so it is only there while it is face up.
+
+**Show on stream** turns the timer, card, logos, round wins and event name on or off, at once. The rest closes the gap. In **Right column** with both the card and the logos off, the bars use the full width and the camera belongs in the middle, so press **Send to OBS** after that.
+
+**Casters** sets the names and social handles for the [caster page](#casters). They show at once.
+
+**OBS**
+
+| You see | What to do |
+| --- | --- |
+| **OBS is not connected** | Follow the steps in the box, then press **Try again**. |
+| **One step by hand** | Only the first time on a Mac. Add the Browser source as the box says, then press **I added it**. |
+| **Not sent yet** | The list shows what OBS does not have yet. Press **Send to OBS**. |
+| **You moved things in OBS** | **Keep my position** leaves them where you put them. **Use the layout** puts them back. |
+| **OBS has the newest version** | Nothing. Sending again is safe. |
+
+Choose the table camera and up to two caster cameras from the lists. **Caster camera 2** on **None** gives one large camera. Only scenes that start with "TCG" are changed, and the stream is never started or stopped.
+
+Without a connection to OBS you can still pick a layout and press **Use it without OBS**. Then place the camera yourself; the page shows the position and size, for a canvas of 1920 × 1080.
+
+**Background** is what lies behind the camera. Changes show at once.
+
+- The look of the current game, one colour, a gradient, your own picture (PNG, JPG or WebP) or transparent.
+- **Darkness** makes a picture darker, from 0 to 90%.
+- **Use for** gives one scene its own background. **Use the background for all scenes** takes that back.
+
 ## Score
 
 | Game | Address |
@@ -139,9 +185,14 @@ Players can only change the score. Everything else needs the operator PIN.
 
 The picture for OBS. **Connect OBS** adds it for you, so you normally never open it yourself. The background is transparent and the table camera shows through.
 
-- **Bottom left, 3/4 of the width:** names, main cards, scores, game wins, round wins, event and round.
+It has three layouts, chosen in the [Stream view](#stream-view). The first one, **Right column**, has:
+
+- **Bottom left, 3/4 of the width:** names, main cards, scores, game wins, round wins, timer, event and round.
 - **Right:** the spotlight card, with your logos below it.
 - **3 or 4 players:** bars at the top and bottom, with the camera between them.
+
+In every layout:
+
 - **Waiting screen on:** it covers everything.
 
 There are no buttons here. Use the operator page.
@@ -150,7 +201,7 @@ There are no buttons here. Use the operator page.
 
 For people who build their own OBS layout, with one Browser source each:
 
-- `/overlay/scoreboard`: the player bars and logos, without the card.
+- `/overlay/scoreboard`: the players and logos in the chosen layout, without the card.
 - `/overlay/spotlight`: only the card.
 
 The **Show waiting screen** button does not cover these two. Use `/waiting` in a separate OBS scene instead.
@@ -165,9 +216,27 @@ Always shows the waiting screen, whether or not it is on in the overlay. Use it 
 
 It shows the event, headline, round and format at the top; each player's hero, name, round wins and game wins below; and your logos at the bottom. All of it comes from the operator page. With 3 or 4 players the screen is split into columns.
 
+The background you choose for **Waiting** shows behind the heroes. With **Transparent** the screen stays dark, because it has to cover the match.
+
+## Casters
+
+`http://localhost:3000/caster`
+
+The names of one or two casters over their cameras, with the event and timer above and your logos below. There is no match score on this page. The places for the cameras are transparent.
+
+- An empty name shows no name plate, and an empty handle leaves out the second line.
+- The timer, logos and event name follow the switches under **Show on stream**.
+- To place the cameras yourself on a canvas of 1920 × 1080: one camera at x 256, y 144, 1408 × 792. Two cameras at x 48 and x 984, both y 207, 888 × 666.
+
+## Background
+
+`http://localhost:3000/background/match` and `http://localhost:3000/background/caster`
+
+Only the background, for a Browser source **behind** the camera. Nothing on it moves, so it is light for an older laptop. With **Transparent** the page is empty and OBS shows whatever is behind it.
+
 ## Round timer
 
-Set on the operator page, under **Timer** in the top bar. The time shows in the middle of the overlay, next to the headline on the waiting screen, and small on the players' phones.
+Set on the operator page, under **Timer** in the top bar. The time shows on the overlay and the caster page, next to the headline on the waiting screen, and small on the players' phones.
 
 | Control | What it does |
 | --- | --- |
@@ -177,7 +246,8 @@ Set on the operator page, under **Timer** in the top bar. The time shows in the 
 | **−1 min**, **+1 min** | Changes the time left, also while the clock runs. |
 | **Length in minutes** | 1 to 240. A new length also resets the clock. |
 
-- At the end the clock shows **TIME 0:00** in red. The score and rounds do not change by themselves.
+- A paused clock is dimmed and says **Paused**.
+- At the end the clock shows **0:00 Time** in red. The score and rounds do not change by themselves.
 - Each format brings its own round time. Choosing another format or game sets it, unless a clock is in use: that one keeps its time, and the new length applies after **Reset**.
 - Top cuts without a time limit, such as in Disney Lorcana and Yu-Gi-Oh!, hide the timer, also when a clock is running or paused. It comes back with the next timed format. If you turned the timer off yourself, it stays off.
 - **Undo**, **Win round** and **New match** do not change a clock in use. Undo of a wrong game or format also puts its round time back.
@@ -207,4 +277,5 @@ On the operator page, the Yu-Gi-Oh! player panels have −1000, −500, −100, 
 | Show a card on the stream | Operator > **Cards** |
 | Take a break | Operator > **Waiting** > **Show waiting screen** |
 | Fix a mistake | Operator > **Undo**, or type the right number |
+| Change the layout or background, or switch scenes | Operator > **Stream** |
 | Set up OBS | [OBS guide](obs-guide.md) |

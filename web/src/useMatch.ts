@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Action, ClientMessage, MatchState, Motion, ServerMessage } from '../../shared/game.ts';
+import type { ObsStatus, SceneId } from '../../shared/scenes.ts';
 
 const PIN_KEY = 'overlay-pin';
 const SILENCE_MS = 10_000;
@@ -17,6 +18,8 @@ export function useMatch() {
   const [online, setOnline] = useState(false);
   const [operator, setOperator] = useState(false);
   const [message, setMessage] = useState('');
+  /** null until the server answers. */
+  const [obs, setObs] = useState<ObsStatus | null>(null);
   const socket = useRef<WebSocket | null>(null);
   const triedPin = useRef<string | null>(null);
 
@@ -65,6 +68,7 @@ export function useMatch() {
         }
         if (m.type === 'heartbeat') sync(m.now);
         if (m.type === 'error') setMessage(m.message);
+        if (m.type === 'obs') setObs(m.status);
         if (m.type === 'auth') {
           setOperator(m.ok);
           setMessage(m.message ?? '');
@@ -98,7 +102,7 @@ export function useMatch() {
   const undo = useCallback(() => send({ type: 'undo' }), [send]);
   const login = useCallback((pin: string) => { triedPin.current = pin; send({ type: 'auth', pin }); }, [send]);
 
-  return { state, library, motions, skew, canUndo, online, operator, message, act, undo, login };
+  return { state, library, motions, skew, canUndo, online, operator, message, obs, setObs, act, undo, login };
 }
 
 export async function upload(fields: Record<string, string>, file: File) {
@@ -129,3 +133,18 @@ export async function saveMotion(game: string, card: string, change: File | { fi
   const res = await fetch(`/api/motion/${game}/${encodeURIComponent(card)}`, { method: change instanceof File ? 'POST' : change ? 'PATCH' : 'DELETE', body, headers });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? 'Could not save the video.');
 }
+
+/** Everything that talks to OBS. The server does the work; the OBS password never reaches the browser. */
+async function callObs(path: string, body?: object): Promise<ObsStatus | { moved: string[] }> {
+  const headers = pinHeader();
+  if (body) headers['content-type'] = 'application/json';
+  const res = await fetch(`/api/obs${path}`, { method: body ? 'POST' : 'GET', headers, body: body && JSON.stringify(body) }).catch(() => { throw new Error('Could not reach the scoreboard. Check that the Start window is open.'); });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok && !(res.status === 409 && Array.isArray(data.moved))) throw new Error(data.error ?? 'OBS did not answer.');
+  return data;
+}
+export const getObs = () => callObs('');
+export const saveCameras = (chosen: ObsStatus['chosen']) => callObs('/cameras', chosen);
+export const showScene = (scene: SceneId) => callObs('/scene', { scene });
+/** `ask` answers with the names of things that were moved by hand, and changes nothing. */
+export const sendToObs = (moved: 'ask' | 'keep' | 'replace') => callObs('/send', { moved });
