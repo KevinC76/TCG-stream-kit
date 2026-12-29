@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { createApp } from '../server/app.ts';
 import { Cards } from '../server/cards.ts';
 import { Store, loadPin } from '../server/store.ts';
@@ -383,4 +383,18 @@ test('a hero video lives in the store folder: PIN, file type, reuse, restart, un
   rmSync(join(dir, 'videos', 'Own file.MP4'));
   assert.equal(new Cards(dir).motion('fab', 'viserai/1'), null);
   op.close();
+});
+
+test('a closed server lets go of connections that a browser opened but never used', async (t) => {
+  const { app, host } = await start(t);
+  const spare = connect(Number(host.split(':')[1]), '127.0.0.1');
+  await new Promise((r) => spare.once('connect', r));
+  await fetch(`http://${host}/api/info`); // the server has seen the spare connection by now
+  const gone = new Promise((r) => spare.once('close', () => r('gone')));
+  spare.on('error', () => {}).resume();
+  void app.close();
+  // Otherwise the old server lives on after a restart, and answers the next page of that browser with an error.
+  const end = await Promise.race([gone, new Promise((r) => setTimeout(() => r('still open'), 2000))]);
+  spare.destroy();
+  assert.equal(end, 'gone');
 });

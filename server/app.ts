@@ -26,7 +26,8 @@ const digest = (s: string) => createHash('sha256').update(s).digest();
 
 /** Without `obs` nothing ever connects to OBS, so a test cannot reach the real one by accident. */
 export async function createApp(opts: { dataDir: string; pin: string; port: number; distDir?: string; obs?: Target | null; obsRetryMs?: number }) {
-  const app = Fastify({ bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
+  // A browser keeps spare connections open. Without this the old server would live on after a restart, and answer on them.
+  const app = Fastify({ forceCloseConnections: true, bodyLimit: 1024 * 1024, routerOptions: { maxParamLength: 500 } }); // card IDs can be long
   const store = new Store(opts.dataDir);
   const cards = new Cards(opts.dataDir);
   const clients = new Set<WebSocket>();
