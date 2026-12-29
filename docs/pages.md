@@ -37,7 +37,7 @@ Everything on the stream is controlled here. Type the PIN shown in the **Start**
 ### Top bar
 
 - **Game names:** switch the table to another game. Game wins go back to 0.
-- **P1, P2, Match, Waiting, Cards:** jump to that part of the page.
+- **P1, P2, Match, Timer, Waiting, Cards:** jump to that part of the page.
 - **Undo:** takes back the last operator action. Taps from the players' phones are kept.
 - **Connected:** shows whether this page is in touch with the scoreboard.
 
@@ -178,7 +178,10 @@ Set on the operator page, under **Timer** in the top bar. The time shows in the 
 | **Length in minutes** | 1 to 240. A new length also resets the clock. |
 
 - At the end the clock shows **TIME 0:00** in red. The score and rounds do not change by themselves.
-- **Undo** does not change the clock.
+- Each format brings its own round time. Choosing another format or game sets it, unless a clock is in use: that one keeps its time, and the new length applies after **Reset**.
+- Top cuts without a time limit, such as in Disney Lorcana and Yu-Gi-Oh!, hide the timer, also when a clock is running or paused. It comes back with the next timed format. If you turned the timer off yourself, it stays off.
+- **Undo**, **Win round** and **New match** do not change a clock in use. Undo of a wrong game or format also puts its round time back.
+- After an update from a version without a timer, it starts switched off.
 - The computer that runs the scoreboard keeps the time, so a phone with a wrong clock still shows the right time. The clock also keeps counting while the scoreboard restarts.
 
 ## Yu-Gi-Oh! number pad

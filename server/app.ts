@@ -65,10 +65,10 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (!alive.has(ws)) { ws.terminate(); continue; }
       alive.delete(ws);
       ws.ping();
-      send(ws, { type: 'heartbeat' });
+      send(ws, { type: 'heartbeat', now: Date.now() });
     }
   }, HEARTBEAT_MS);
-  app.addHook('onClose', async () => { clearInterval(heartbeat); for (const ws of clients) ws.terminate(); await store.flush(); });
+  app.addHook('onClose', async () => { clearInterval(heartbeat); cards.stop(); for (const ws of clients) ws.terminate(); await store.flush(); });
 
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
   await app.register(multipart, { limits: { fileSize: 12 * 1024 * 1024, files: 1, fields: 8 } });
@@ -96,7 +96,10 @@ export async function createApp(opts: { dataDir: string; pin: string; port: numb
       if (msg.type === 'action' && msg.action && typeof msg.action === 'object') {
         // Without a PIN, only adding or subtracting score is allowed.
         if (msg.action.type !== 'score' && !operator) return send(ws, { type: 'error', message: 'Operator PIN required.' });
-        return store.dispatch(msg.action, !operator);
+        store.dispatch(msg.action, !operator);
+        // The card on stream must not wait behind the gallery's pictures.
+        if (operator && (msg.action.type === 'spotlight' || msg.action.type === 'setCard') && msg.action.card) cards.want(store.state.game, String(msg.action.card.id));
+        return;
       }
       if (msg.type === 'undo') return operator ? store.undo() : send(ws, { type: 'error', message: 'Operator PIN required.' });
     });

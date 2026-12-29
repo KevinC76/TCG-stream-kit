@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { createApp } from '../server/app.ts';
-import { CATALOGS, IMPORT_VERSION, isWhole, sniff } from '../server/cards.ts';
+import { CATALOGS, Cards, IMPORT_VERSION, isWhole, sniff } from '../server/cards.ts';
 
 const box = (type: string, body = Buffer.alloc(0)) => { const head = Buffer.alloc(8); head.writeUInt32BE(body.length + 8); head.write(type, 4, 'latin1'); return Buffer.concat([head, body]); };
 const ftyp = box('ftyp', Buffer.from('avif\0\0\0\0avifmif1miaf', 'latin1'));
@@ -129,4 +129,19 @@ test('import: Lorcast and YGOPRODeck lists become cards, and only the named game
   const stale = (versions: Record<string, string>) => CATALOGS.filter((g) => versions[g] !== IMPORT_VERSION);
   assert.deepEqual(stale(Object.fromEntries(['riftbound', 'fab', 'duel-masters', 'pokemon', 'one-piece', 'gundam', 'hero-rush'].map((g) => [g, '4']))), ['lorcana', 'yugioh']);
   assert.deepEqual(read('versions.json'), { fab: IMPORT_VERSION, lorcana: IMPORT_VERSION, yugioh: IMPORT_VERSION });
+});
+
+test('a flood of gallery pictures cannot hold up the card that the operator shows', async (t) => {
+  const { dir, asked } = await withCards(t, 'yugioh', ygo(400), () => new Response(new Uint8Array(JPG)));
+  const cards = new Cards(dir);
+  const small = Array.from({ length: 300 }, (_, i) => cards.image('yugioh', String(i), true));
+  const full = Array.from({ length: 50 }, (_, i) => cards.image('yugioh', String(i + 300)));
+  cards.want('yugioh', '399');
+  assert.ok(await cards.image('yugioh', '399'));
+  assert.ok(asked.length <= 2, `${asked.length} downloads came first`);
+  assert.match(asked.at(-1)!.url, /\/cards\/399\.jpg$/);
+  // Above the limit the oldest are given up at once, instead of filling the disk for minutes.
+  assert.deepEqual(await Promise.all(small.slice(0, 180)), Array(180).fill(null));
+  cards.stop();
+  await Promise.all([...small, ...full]);
 });
